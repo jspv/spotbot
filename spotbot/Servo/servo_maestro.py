@@ -126,8 +126,8 @@ class ServoController:
         self.is_micro = is_micro
 
         # Open the command port
-        self._port = serial.Serial(
-            tty,
+        self._port = self._open_port(
+            port=tty,
             baudrate=baudrate,
             parity=parity,
             stopbits=stopbits,
@@ -149,6 +149,10 @@ class ServoController:
         self.max_targets_us: MutableSequence[Union[None, int, float]] = [None] * 24
 
         self._closed = False
+
+    def _open_port(self, **settings):
+        """Open the serial connection; overridden to simulate the hardware."""
+        return serial.Serial(**settings)
 
     def __del__(self):
         self.close()
@@ -283,6 +287,26 @@ class ServoController:
         """Return maximum channel range value."""
         return self.max_targets_us[channel]
 
+    def _limit_us(self, channel: int, target_us: Union[int, float]):
+        """
+        Constrain a target to the channel's range, if set.
+
+        A target of 0 is not a position: it tells the Maestro to stop sending
+        pulses. It must pass through, or switching a servo off would move it.
+        """
+        if target_us == 0:
+            return target_us
+
+        min_us = self.min_targets_us[channel]
+        if min_us and target_us < min_us:
+            return min_us
+
+        max_us = self.max_targets_us[channel]
+        if max_us and target_us > max_us:
+            return max_us
+
+        return target_us
+
     def set_target(self, channel: int, target: int):
         """
         Set channel to a specified target value.  Servo will begin moving based
@@ -295,23 +319,13 @@ class ServoController:
         If channel is configured for digital output, values < 6000 = Low output
         """
 
-        target_us = target / 4
-
-        # If min is defined and target is below, force to min
-        min_target_us = self.min_targets_us[channel]
-        if min_target_us and target_us < min_target_us:
-            target_us = min_target_us
-
-        # If max is defined and target is above, force to max
-        max_target_us = self.max_targets_us[channel]
-        if max_target_us and target_us > max_target_us:
-            target_us = max_target_us
+        target_us = self._limit_us(channel, target / 4)
 
         # Record target value
         self.targets_us[channel] = target_us
 
         # Send the target to the Maestro
-        lsb, msb = _get_lsb_msb(target)
+        lsb, msb = _get_lsb_msb(int(round(4 * target_us)))
         self.send_cmd(bytes((self.SerialCommands.SET_TARGET, channel, lsb, msb)))
 
     def set_target_us(self, channel: int, target_us: float):
@@ -337,10 +351,15 @@ class ServoController:
 
         # Non-Micro Maestros support sending blocks of target values with one command
         else:
+            targets_us = {
+                channel: self._limit_us(channel, target_us)
+                for channel, target_us in targets_us.items()
+            }
+
             # Use targets to build a structure of target blocks
             channels = sorted(targets_us.keys())
             prev_channel = first_channel = channels[0]
-            target = targets_us[first_channel]
+            target_us = targets_us[first_channel]
             # Structure: {channelM: [targetM, targetM+1, ..., targetN], ...}
             target_blocks = {first_channel: [target_us]}
             for channel in channels[1:]:
@@ -371,9 +390,9 @@ class ServoController:
                             first_channel,
                         )
                     )
-                    for target_us in target_block:
-                        target_us = int(float(4 * target_us))
-                        cmd += bytes(_get_lsb_msb(target_us))
+                    for channel, target_us in enumerate(target_block, first_channel):
+                        self.targets_us[channel] = target_us
+                        cmd += bytes(_get_lsb_msb(int(round(4 * target_us))))
                     self.send_cmd(cmd)
 
     def set_speed(self, channel: int, speed: int):

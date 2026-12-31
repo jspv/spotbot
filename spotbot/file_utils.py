@@ -78,9 +78,10 @@ class ConfigFile(object):
 class ServoConfiFile(object):
     def __init__(self, configfile: str, servo_ctl: object) -> dict:
         self.configfile = configfile
-        self.data = self.load()
+        self.servo_ctl = servo_ctl
         # provide the servolib to the servos
         Servos.Servo.servo_ctl = servo_ctl
+        self.data = self.load()
 
     def load(self) -> dict:
         """Load servo information from config file and return dict of servo objects"""
@@ -166,6 +167,10 @@ class ServoConfiFile(object):
         servos = {}
         for i in config.keys():
             servos[i] = Servos.Servo(i, **config[i])
+            # have the controller enforce the configured travel limits
+            self.servo_ctl.set_range(
+                servos[i].channel, servos[i].min_us, servos[i].max_us
+            )
 
         # In order to preserve yaml comments, store a copy of the yaml config
         # and a reference to the dictionary of servos.

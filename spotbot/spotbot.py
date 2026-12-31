@@ -12,8 +12,8 @@ from textual.reactive import var
 from rich.text import Text
 
 from . import file_utils
-from . import GPIO as gpio
 from . import add_menus
+from .simulation import SimulatedRelay, SimulatedServoController
 from .utils import Utils
 
 import sys
@@ -101,8 +101,8 @@ class Spotbot(App):
             "-t",
             "--testservo",
             help=(
-                "testing - don't connect to server controller, serial settings are"
-                " ignored and serial activity is stubbed out."
+                "testing - simulate the servo controller and relay, no serial"
+                " port or GPIO is used."
             ),
             action="store_true",
         )
@@ -131,19 +131,25 @@ class Spotbot(App):
 
         # If there is a relay to power the servos, configure it with GPIO
         if "relay_settings" in configfile.config:
-            self.relay = gpio.Relay(
-                configfile.config["relay_settings"]["gpio"],
-                configfile.config["relay_settings"]["active_high"],
-            )
+            if args.testservo:
+                self.relay = SimulatedRelay()
+            else:
+                # imported here as RPi.GPIO is only available on a Raspberry Pi
+                from . import GPIO as gpio
+
+                self.relay = gpio.Relay(
+                    configfile.config["relay_settings"]["gpio"],
+                    configfile.config["relay_settings"]["active_high"],
+                )
             atexit.register(self.relay.close)
         else:
             self.relay = None
 
         # Connect to the servo board and get a controller object
         self.servo_ctl = (
-            servolib.ServoController(**configfile.config["serial_settings"])
-            if args.testservo is False
-            else None
+            SimulatedServoController()
+            if args.testservo
+            else servolib.ServoController(**configfile.config["serial_settings"])
         )
 
         # load servo configuration file
