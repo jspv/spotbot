@@ -82,4 +82,4 @@ The driver keeps every position within `min_us` and `max_us`. A position of 0 me
 | `spotbot/simulation.py` | Simulated Maestro and relay for test mode |
 | `spotbot/GPIO.py` | The real relay |
 | `spotbot/file_utils.py` | Loads, checks and saves the config files |
-| `tests/` | Automated tests (`test_*.py`) and some layout experiments |
+| `tests/` | Automated tests |

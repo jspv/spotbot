@@ -50,14 +50,9 @@ Unfinished features:
 3. With someone at the robot, check the limits and calibrate one servo at a time.
 4. Finish angle mode, homing and saving, then start on poses and walking.
 
-## Cleanup candidates
+## Cleanup
 
-Nothing in the app uses these files, and all are kept in git history:
+Old versions and experiments were removed on 2026-12-31. They're all still in the
+`wip/textual-port-snapshot` branch, so keep that branch or merge it before deleting it.
 
-- Old versions: `spotbot/spotbot.orig.py`, `spotbot/spotbot.css.bak`,
-  `spotbot/Widgets/{body,footer,menu}.orig.py`, `spotbot/Widgets/status copy.py`,
-  `servo_config.yml.bak`, `servo_config.yml.bak2`
-- Experiments: `modal.py`, `modal01.css`, `test.py`, `test.out`, `spotbot/sample.py`,
-  `spotbot/dialogtest.py`, `tests/grid.py`, `tests/grid2.py`, `tests/layout.py`, `tests/layout.css`
-
-Port Save Config before removing `spotbot.orig.py`.
+`spotbot/spotbot.orig.py` is unused too, but stays until Save Config is ported from it.
