@@ -1,0 +1,48 @@
+# Calibration notes
+
+Copied from the owner's build notes, last changed June 2022.
+**Unverified.** Servos have been replaced and boards changed since, so check each value at
+the robot before using it. Don't copy these into `servo_config.yml` until then.
+
+All positions are in microseconds (µs). Servos turn counter-clockwise as the pulse gets longer.
+
+## Down pose, on the current channel numbers
+
+Recorded under "NEW BOARD". The channel numbers match `servo_config.yml`. "Config name" is what
+that file calls the joint, which may be wrong (see below).
+
+| Channel | Servo | Config name | Down | Config limits |
+|---|---|---|---|---|
+| 4 | A | Front left top | 640 | 592–1936 |
+| 5 | B | Front left middle | 1772.75 | 672–1936 |
+| 6 | C | Front left bottom | 1269 | 896–1760 |
+| 0 | G | Front right top | 1936 | 592–1936 |
+| 1 | H | Front right middle | 843.75 | 672–1936 |
+| 2 | I | Front right bottom | 1232.75 | 896–1760 |
+| 12 | D | Rear left top | **560** | 592–1936 |
+| 13 | E | Rear left middle | 1696.75 | 672–1936 |
+| 14 | F | Rear left bottom | 1168.25 | 896–1760 |
+| 8 | J | Rear right top | 1933.75 | 592–1936 |
+| 9 | K | Rear right middle | 890.75 | 672–1936 |
+| 10 | L | Rear right bottom | 1295.25 | 896–1760 |
+
+## To check at the robot
+
+1. **Are "top" and "bottom" swapped in the config?** In the down pose, the joints the config calls
+   top sit near one end of their travel. In the older per-servo table that is the bottom joint, and
+   the top (shoulder) joint sits near the middle, at about 90°.
+2. **Should home angles be mirrored?** The older table puts the middle joints at 120° on the left
+   and 60° on the right. The config uses 120° for all four.
+3. **Is the minimum for D right?** Its recorded down position, 560, is below the limit of 592, so
+   the app would now stop at 592.
+4. **What are the safe limits for each joint,** with the legs attached?
+
+## Converting angles to µs
+
+The notes assume a straight line through two calibrated points, `(us0, a0)` and `(us1, a1)`:
+
+```
+degrees = a0 + (us - us0) * (a1 - a0) / (us1 - us0)
+```
+
+The sign matters: left and right joints may turn in opposite directions.

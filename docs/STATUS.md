@@ -31,23 +31,28 @@ Fix these before using the robot:
 3. **The app can hang at startup** if the Maestro doesn't answer, because `config.yml`
    sets no serial timeout.
 4. **Travel limits haven't been checked** against the robot's actual legs.
+5. **Parts of the servo config may be wrong.** Old build notes suggest that top and bottom are
+   swapped, home angles aren't mirrored, and D's minimum is too high. See
+   [CALIBRATION-NOTES.md](CALIBRATION-NOTES.md).
 
 Unfinished features:
 
-5. **Angle mode does nothing**, although it's the default. It always reads 123.4°.
+6. **Angle mode does nothing**, although it's the default. It always reads 123.4°.
    The two calibration points per servo are still placeholders.
-6. **Bottom-joint angles look wrong** (C, F, I and L): maximum 0°, minimum 42.05°, home 100°.
-7. **Home Servos and Save Config aren't connected.** An old Save is in
+7. **Bottom-joint angles look wrong** (C, F, I and L): maximum 0°, minimum 42.05°, home 100°.
+8. **Home Servos and Save Config aren't connected.** An old Save is in
    `spotbot/spotbot.orig.py`; the old Home was never more than a menu entry there.
-8. **Load Config, Speed, Acceleration and Sequence** are menu entries with no code.
-9. **Poses:** `pose_config.yml` is named in the config, but nothing reads it and it doesn't exist.
+9. **Load Config, Speed, Acceleration and Sequence** are menu entries with no code.
+10. **Poses:** `pose_config.yml` is named in the config, but nothing reads it and it doesn't exist.
 
 ## Next steps
 
-1. Decide how a servo starts from off. Proposed: up and down do nothing until a
-   confirmed "home" action starts it.
+1. Make starting a servo from off safe, in the simulator: up and down do nothing until a
+   confirmed "home" action starts it. Home should use a recorded position in µs for each
+   servo, not the config's home angles.
 2. Fix keyboard control and the startup hang, in the simulator.
-3. With someone at the robot, check the limits and calibrate one servo at a time.
+3. With someone at the robot, work through the checks in
+   [CALIBRATION-NOTES.md](CALIBRATION-NOTES.md), one servo at a time.
 4. Finish angle mode, homing and saving, then start on poses and walking.
 
 ## Cleanup

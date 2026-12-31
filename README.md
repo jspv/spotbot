@@ -25,7 +25,8 @@ relay, and opens no serial port or GPIO.
 | Motion sensor | Sample code for a BNO055 exists on the Pi; this app doesn't use one |
 
 Each servo has a letter, used in the app and in `servo_config.yml`.
-The number is its Maestro channel.
+The number is its Maestro channel. Joint names come from `servo_config.yml`;
+top and bottom [may be swapped](docs/CALIBRATION-NOTES.md).
 
 | Leg | Top | Middle | Bottom |
 |---|---|---|---|
