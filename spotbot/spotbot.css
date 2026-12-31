@@ -56,6 +56,13 @@ Body>.body-header {
     /* color: green; */
 }
 
+Config {
+    /* height: 10%; */
+    /* display: none; */
+    border: round blue;
+    /* height: 1fr; */
+}
+
 Menu {
     display: none;
     layer: above;

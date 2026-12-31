@@ -104,6 +104,11 @@ class Servo(object):
 
         self.description = description
         self.designation = designation
+        self.scale = abs(self.max_deg - self.min_deg) / abs(self.max_us - self.min_us)
+        self.zeropoint = self.min_us - (self.min_deg / self.scale)
+        print(
+            f"Servo {self.lettermap} has scale of {self.scale} and zero of {self.zeropoint}"
+        )
 
     @property
     def position_us(self) -> int:

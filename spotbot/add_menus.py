@@ -47,7 +47,7 @@ def add_menus(menuwidget: Menu) -> None:
             (
                 "b",
                 "[bold][underline][italics][magenta]20°[/bold][/underline][/italics][/magenta]",
-                "set_angle_increment(20.0)",
+                "app.set_angle_increment(20.0)",
             ),
             ("c", "45°", "app.set_angle_increment(45.0)"),
             ("d", "90°", "app.set_angle_increment(90.0)"),

@@ -111,10 +111,7 @@ class Spotbot(App):
             "-v", "--verbose", help="Increase verbosity", action="store_true"
         )
 
-        # args = parser.parse_args()
         args, unknown = parser.parse_known_args()
-        print(f"Received known args: {args}")
-        print(f"Received unknown args: {unknown}")
 
         if args.verbose is True:  # smart errors
             rich.traceback.install(show_locals=True)
@@ -191,10 +188,12 @@ class Spotbot(App):
         self.body = Body(servo_layout, id="p1")
         self.status = Status(id="status")
         self.menu = Menu(id="menu")
+        # self.config = Config(id="config")
 
         yield Header()
         yield Container(
             Horizontal(self.menu, self.body, Placeholder(id="p2")),
+            # self.config,
             self.status,
             id="mainscreen",
         )
@@ -317,6 +316,9 @@ class Spotbot(App):
             self.body.bind("up", "servo_increment", f"Increment {symbol}")
             self.body.bind("down", "servo_decrement", f"Decrement {symbol}")
             # self.footer.regenerate()
+
+    async def action_toggle_config_mode(self) -> None:
+        await self.menu.pop_menu(pop_all=True)
 
     def action_servo_increment(self) -> None:
         for servoletter in self.body.selection:

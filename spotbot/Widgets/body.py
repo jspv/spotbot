@@ -12,17 +12,10 @@ from rich.align import Align
 from rich.panel import Panel
 from textual.reactive import Reactive
 import rich.repr
+from .config import Config
 
 
 class Body(Static):
-
-    highlight_key: Reactive[str | None] = Reactive(None)
-
-    COMPONENT_CLASSES = {
-        "body--highlight-key",
-        "body--row",
-        "body--header",
-    }
 
     # bindings are also managed directly and not through the BINDINGS variable
     # only leaving this here since its where people will look for BINDINGS
@@ -39,14 +32,71 @@ class Body(Static):
     # This is the main screen, enable focus
     can_focus = True
 
-    # If disabled, mouse will not be processed.
+    # If disabled, remove mouse activities
     disabled: Reactive(bool) = Reactive(False)
+
+    def __init__(self, servo_layout, *args, **kwargs) -> None:
+        self.servomap = ServoMap(servo_layout, id="servomap")
+        super().__init__(*args, **kwargs)
+
+    # Expose methods/atributes of child widgets
+    @property
+    def multi_select(self):
+        return self.servomap.multi_select
+
+    @multi_select.setter
+    def multi_select(self, value: bool):
+        self.servomap.multi_select = value
+
+    @property
+    def selection(self):
+        return self.servomap.selection
+
+    def update_servos(self, mappings: dict) -> None:
+        self.servomap.update_servos(mappings)
+
+    def watch_disabled(self, newval):
+        """if self.disbaled is changed, rebuild the tables"""
+        self.servomap.disabled = newval
 
     class StatusUpdate(Message):
         """Message to inform status widget an update is pending"""
 
         def __init__(self, sender: MessageTarget) -> None:
             super().__init__(sender)
+
+    def compose(self) -> ComposeResult:
+        yield self.servomap
+        # yield Config(id="config")
+
+    def bind(self, *args, **kwargs) -> None:
+        """Create bind method - hack - not currently supported in Textual"""
+        self._bindings.bind(*args, **kwargs)
+
+    def unbind(self, key: str) -> None:
+        """Create unbind method - hack - not currently supported in Textual
+        Parameters
+        ----------
+        key : str
+            key to unbind
+        """
+        # Raise exception if key doesn't exist
+        self._bindings.get_key(key)
+        del self._bindings.keys[key]
+
+
+class ServoMap(Static):
+
+    highlight_key: Reactive[str | None] = Reactive(None)
+
+    # If disabled, mouse will not be processed.
+    disabled: Reactive(bool) = Reactive(False)
+
+    COMPONENT_CLASSES = {
+        "body--highlight-key",
+        "body--row",
+        "body--header",
+    }
 
     def __init__(self, servo_layout, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -80,7 +130,6 @@ class Body(Static):
                     continue
                 self.bind(row, f"servo_key('{row}')", "", show=False)
                 self.bind(row.lower(), f"servo_key('{row}')", "", show=False)
-
 
     def __rich_repr__(self) -> rich.repr.Result:
         yield from super().__rich_repr__()
@@ -135,6 +184,10 @@ class Body(Static):
         self._servo_text = None
         self.refresh()
 
+    def watch_disabled(self, newval):
+        """if self.disbaled is changed, rebuild the tables"""
+        self._servo_text = None
+
     def make_servo_text(self) -> Text:
         self.servo_tables.clear()
         # Each entry in servo_layout represents a table of rows in the order to print
@@ -177,10 +230,6 @@ class Body(Static):
 
     def post_render(self, renderable):
         return renderable
-
-    def watch_disabled(self, newval):
-        """if self.disbaled is changed, rebuild the tables"""
-        self._servo_text = None
 
     ###########
     # Actions #
