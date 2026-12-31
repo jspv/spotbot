@@ -1,6 +1,7 @@
 # Calibration notes
 
-Copied from the owner's build notes, last changed June 2022.
+Copied from the owner's build notes, last changed June 2022. The same down pose is in their program
+from that month.
 **Unverified.** Servos have been replaced and boards changed since, so check each value at
 the robot before using it. Don't copy these into `servo_config.yml` until then.
 
@@ -30,9 +31,12 @@ that file calls the joint, which may be wrong (see below).
 
 1. **Are "top" and "bottom" swapped in the config?** In the down pose, the joints the config calls
    top sit near one end of their travel. In the older per-servo table that is the bottom joint, and
-   the top (shoulder) joint sits near the middle, at about 90°.
+   the top (shoulder) joint sits near the middle, at about 90°. The owner's June 2022 program also
+   labels channel 6 as front left top and 4 as front left bottom, and likewise on every leg. So the
+   config is almost certainly wrong. To confirm, see which joint channel 4's cable goes to.
 2. **Should home angles be mirrored?** The older table puts the middle joints at 120° on the left
-   and 60° on the right. The config uses 120° for all four.
+   and 60° on the right. The config uses 120° for all four. The SpotMicroESP32 assembly guide also
+   has the upper legs at 120° or 60° when standing, depending on the leg, and the lower legs at 90°.
 3. **Is the minimum for D right?** Its recorded down position, 560, is below the limit of 592, so
    the app would now stop at 592.
 4. **What are the safe limits for each joint,** with the legs attached?

@@ -19,10 +19,16 @@ relay, and opens no serial port or GPIO.
 | Part | Details |
 |---|---|
 | Computer | Raspberry Pi Zero 2 W, mounted in the robot |
-| Servo controller | Pololu Maestro on `/dev/ttyS0` at 115200 baud |
-| Servo power | Relay on GPIO 27 (BCM numbering), active high |
+| Servo controller | Pololu Mini Maestro 18 on `/dev/ttyS0` at 115200 baud. The VSRV=VIN jumper isn't fitted. |
+| Servo power | 6 V, through an HW-482 relay on GPIO 27 (BCM numbering), active high |
+| Main power | One supply feeds both the Pi and the servo converter, so unplugging it also cuts power to the Pi |
 | Servos | 12, three per leg |
 | Motion sensor | Sample code for a BNO055 exists on the Pi; this app doesn't use one |
+
+The relay's middle terminal (COM) comes from the converter, and its left terminal (NO) goes to the
+Maestro. The right terminal (NC) is unused. Servo power is therefore off unless the Pi turns it on.
+Measured on 2026-12-31 with the relay idle: middle 6 V, left 0 V, right 6 V.
+**Keep it on NO:** on NC, the servos would have power whenever the Pi wasn't driving the relay.
 
 Each servo has a letter, used in the app and in `servo_config.yml`.
 The number is its Maestro channel. Joint names come from `servo_config.yml`;
