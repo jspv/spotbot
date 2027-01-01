@@ -25,7 +25,7 @@ def events():
 @pytest.fixture
 def bank(events):
     relay, ctl = SimulatedRelay(), SimulatedServoController()
-    servos = ServoConfiFile(str(ROOT / "servo_config.yml"), ctl).servos
+    servos = ServoConfiFile(str(ROOT / "tests" / "data" / "servo_config_2026-12-31.yml"), ctl).servos
     write, on, off = ctl._port.write, relay.on, relay.off
 
     def record_write(data):
@@ -36,7 +36,7 @@ def bank(events):
     ctl._port.write = record_write
     relay.on = lambda: (events.append("on"), on())
     relay.off = lambda: (events.append("off"), off())
-    return ServoBank(servos, ctl, relay, PointFile(ROOT / "pose_config.yml"))
+    return ServoBank(servos, ctl, relay, PointFile(ROOT / "tests" / "data" / "pose_config_2026-12-31.yml"))
 
 
 def zeros(bank):

@@ -8,7 +8,7 @@ from spotbot import Servos
 from spotbot.file_utils import ServoConfiFile
 from spotbot.Servo.servo_maestro import ServoController
 
-SERVO_CONFIG = str(Path(__file__).parent.parent / "servo_config.yml")
+SERVO_CONFIG = str(Path(__file__).parent / "data" / "servo_config_2026-12-31.yml")
 SET_TARGET = 0x04
 SET_MULTIPLE_TARGETS = 0x1F
 

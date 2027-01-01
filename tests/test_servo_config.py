@@ -15,3 +15,15 @@ def test_descriptions_match_the_robot():
         for leg, first in LEGS.items()
         for i, joint in enumerate(JOINTS)
     }
+
+
+def test_the_files_in_use_can_be_loaded():
+    from spotbot.file_utils import ServoConfiFile
+    from spotbot.points import PointFile, resting_us
+    from spotbot.simulation import SimulatedServoController
+
+    root = Path(__file__).parent.parent
+    points = PointFile(root / "pose_config.yml")
+    servos = ServoConfiFile(str(root / "servo_config.yml"), SimulatedServoController()).servos
+    for servo in servos.values():
+        assert servo.min_us <= resting_us(points, servo) <= servo.max_us

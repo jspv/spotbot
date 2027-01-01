@@ -11,8 +11,10 @@ ROOT = Path(__file__).parent.parent
 
 @pytest.fixture
 def configs(tmp_path, monkeypatch):
-    for name in ("config.yml", "servo_config.yml", "pose_config.yml"):
-        shutil.copy(ROOT / name, tmp_path / name)
+    """The app's settings, with the joint values of 2026-12-31, which no calibration changes."""
+    shutil.copy(ROOT / "config.yml", tmp_path)
+    for name in ("servo_config", "pose_config"):
+        shutil.copy(ROOT / "tests" / "data" / f"{name}_2026-12-31.yml", tmp_path / f"{name}.yml")
     monkeypatch.chdir(tmp_path)
     return tmp_path
 

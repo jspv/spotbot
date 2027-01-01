@@ -13,6 +13,7 @@ a rebuilt interface. **It has only been tested in the simulator, not on the robo
 | `wip/textual-port-snapshot` | Uncommitted work found on the Pi, saved as it was. The Pi has this checked out, so it has **no working travel limits**. |
 | `feature/sim-and-servo-limits` | Builds on the snapshot: travel limits, simulator, tests and these docs |
 | `feature/app-update` | Builds on that: uv, current packages and the rebuilt interface |
+| `feature/calibration-screen` | Builds on that: the calibration screen |
 
 ## Working in the simulator
 
@@ -22,6 +23,8 @@ a rebuilt interface. **It has only been tested in the simulator, not on the robo
 - A servo that is off can only be started at its measured Resting position, after a question.
 - Turning power on first makes sure every servo is off. Power goes off on quitting, an error or a silent Maestro.
 - Save Config works, and keeps the previous version.
+- The calibration screen goes through all four poses, saves them, handles repairs and checks limits.
+- Servo power goes off if the app crashes, is killed or loses its connection.
 
 ## Checked on the robot, 2026-12-31
 
@@ -43,7 +46,8 @@ Not tried yet: any weight on the legs, which will draw much more current.
 
 1. **Most travel limits haven't been checked** against the robot's actual legs. Only the folded end of
    each knee has.
-2. **Degree mode can't move anything yet.** Each joint needs a second measured angle first.
+2. **Degree mode can't move anything yet.** Each joint needs a second measured angle, which the first
+   calibration will give it.
 3. **Home angles in the servo config are wrong,** and nothing uses them. Left and right joints turn in
    opposite directions, but the config gives both sides the same angles. Shoulder angles (C, F, I and L) look
    wrong too: maximum 0°, minimum 42.05°, home 100°.
@@ -52,8 +56,8 @@ Not tried yet: any weight on the legs, which will draw much more current.
 ## Next steps
 
 1. Install this version on the Pi.
-2. Build the [calibration screen](superpowers/specs/2027-01-01-calibration-screen-design.md), which measures
-   the missing angles and limits.
+2. Calibrate on the robot for the first time, with the owner beside it. This measures the missing angles
+   and limits. See [how to calibrate](../README.md#calibrating).
 3. A general check that stops the legs hitting each other, then standing up, poses and walking.
 
 ## To do: reprogram the Maestro
@@ -67,8 +71,7 @@ Each Maestro channel can store its own minimum and maximum, which override anyth
 3. Write down the stored minimum, maximum and startup behaviour of all 12 channels, since others may
    have limits like this too. Startup should be "off" for every channel.
 4. Lower channel 12's minimum, to about 500.
-5. Find that knee's folded position again with `tools/jog.py`, then update `servo_config.yml`,
-   `tools/joint_test.py` and the calibration notes.
+5. Find that knee's folded position again on the calibration screen.
 
 ## Cleanup
 

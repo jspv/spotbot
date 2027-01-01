@@ -15,12 +15,12 @@ RESTING = {4: 540, 5: 1727.75, 6: 1259, 0: 1916, 1: 828.75, 2: 1337.75,
 
 @pytest.fixture
 def path(tmp_path):
-    return Path(shutil.copy(ROOT / "pose_config.yml", tmp_path / "pose_config.yml"))
+    return Path(shutil.copy(ROOT / "tests" / "data" / "pose_config_2026-12-31.yml", tmp_path / "pose_config.yml"))
 
 
-def test_shipped_file_holds_the_measured_resting_positions(path):
+def test_file_holds_the_measured_resting_positions(path):
     points = PointFile(path)
-    servos = ServoConfiFile(str(ROOT / "servo_config.yml"), SimulatedServoController()).servos
+    servos = ServoConfiFile(str(ROOT / "tests" / "data" / "servo_config_2026-12-31.yml"), SimulatedServoController()).servos
     assert {s.channel: resting_us(points, s) for s in servos.values()} == RESTING
     for letter, servo in servos.items():
         first, *others = POINT_NAMES[letter]

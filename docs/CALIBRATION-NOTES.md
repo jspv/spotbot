@@ -1,5 +1,8 @@
 # Calibration notes
 
+This is the history up to 2026-12-31. The values in use are in `pose_config.yml` and `servo_config.yml`, and
+change with each [calibration](../README.md#calibrating).
+
 Copied from the owner's build notes, last changed June 2022. The same down pose is in their program
 from that month.
 **Mostly unverified;** the [robot tests](#tested-on-the-robot-2026-12-31) below take priority. Servos have been replaced and boards changed since, so check each value at

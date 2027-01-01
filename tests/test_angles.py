@@ -8,7 +8,7 @@ from spotbot.file_utils import ServoConfiFile
 from spotbot.Servos import Servo
 from spotbot.simulation import SimulatedServoController
 
-CONFIG = Path(__file__).parent.parent / "servo_config.yml"
+CONFIG = Path(__file__).parent / "data" / "servo_config_2026-12-31.yml"
 
 
 def servo(p1=(300, 0.0), p2=(300, 0.0)):

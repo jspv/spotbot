@@ -1,8 +1,8 @@
 # spotbot
 
 A terminal app for controlling "patch", a four-legged robot with 12 servos.
-It currently moves and calibrates individual servos. Poses and walking are not
-written yet.
+It moves individual servos, and calibrates all of them together in four key poses.
+Standing and walking are not written yet.
 
 See [docs/STATUS.md](docs/STATUS.md) for what works, what doesn't and what's next.
 
@@ -49,6 +49,7 @@ Pi, because test mode doesn't need it.
 ```sh
 uv sync                   # install everything
 uv run spotbot -t         # run the app in test mode
+uv run spotbot -t --calibrate   # open the calibration screen directly
 uv run pytest             # run the tests
 ```
 
@@ -69,10 +70,43 @@ Run these from the top of the repo, because the config files are found relative 
 
 Servos can jump as they start, so fold the legs into the Resting pose first.
 
+## Calibrating
+
+Do this after a repair, or when a leg looks off. Prop the body up so the legs hang free with full
+travel, and fold them into Resting. Then press `.` and `C`.
+
+1. `Enter` turns servo power on and holds Resting.
+2. Choose a joint with the arrow keys and adjust it with `+` and `-` until it matches the
+   description. `+` always increases the joint's angle. `s` changes the step: 5, 20 or 1 µs.
+3. `Enter` saves every joint and moves to the next pose: Resting, Shins down, Tall, Wide. `p` goes to
+   any pose.
+4. Afterwards, `l` checks how far the upper legs go forwards and the shoulders go inwards. The leg moves
+   slowly, and **any key stops it**. Back off if it touches anything, then press `Enter` to save.
+5. `q` returns to Resting and turns servo power off.
+
+**Space cuts servo power at once,** whatever is on screen. The legs then drop. Power also goes off if the
+Maestro stops answering, a servo switches off, the connection is lost, or no key is pressed for 10
+minutes.
+
+- **`(set)`:** never measured here, so the joint stops about 10° short. Bring it into place yourself.
+- **`(check)`:** worked out after a repair, so look at it closely.
+- **`(stop)`:** the Maestro's own stored limit stops it here.
+- **After a repair:** choose the joint and press `r` before turning power on. Put a repaired knee about
+  20° open first. After the first save, the app offers to shift that joint's other positions to match.
+
+Calibrating on the robot changes `pose_config.yml` and `servo_config.yml` **on the Pi**. Copy them to
+the Mac afterwards, then check and commit them:
+
+```sh
+scp 'pi@patch:src/spotbot/{pose,servo}_config.yml' .
+git diff                  # do the changes look right?
+uv run pytest && git commit -am "Calibrate the robot"
+```
+
 ## Configuration
 
 - `config.yml`: controller type, serial port, relay pin and the names of the other config files.
-- `pose_config.yml`: joint positions measured on the robot, including the Resting pose.
+- `pose_config.yml`: joint positions measured on the robot, and which travel limits have been checked.
 - `servo_config.yml`: each servo's channel, travel limits (`min_us`, `max_us`) and angles.
 
 The driver keeps every position within `min_us` and `max_us`. A position of 0 means
@@ -86,6 +120,9 @@ The driver keeps every position within `min_us` and `max_us`. A position of 0 me
 | `spotbot/screens/` | The main screen, menu and questions |
 | `spotbot/Widgets/servo_table.py` | The servo table |
 | `spotbot/bank.py` | The rules for powering, starting and moving servos |
+| `spotbot/screens/calibrate.py` | The calibration screen |
+| `spotbot/calibration/` | Calibration without the screen: joints, poses, results, and the session with its safety rules |
+| `spotbot/watchdog.py` | Turns servo power off if the app dies |
 | `spotbot/points.py` | Joint positions measured on the robot |
 | `spotbot/Servos.py` | One servo, its settings and its angles |
 | `spotbot/Servo/servo_maestro.py` | Maestro driver, including the travel limits |

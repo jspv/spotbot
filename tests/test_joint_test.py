@@ -86,7 +86,7 @@ def test_moves_one_channel_within_its_limits(channel, size):
 
 
 def test_limits_match_the_servo_config():
-    config = YAML().load((ROOT / "servo_config.yml").read_text())
+    config = YAML().load((ROOT / "tests" / "data" / "servo_config_2026-12-31.yml").read_text())
     limits = {s["channel"]: (s["min_us"], s["max_us"]) for s in config.values()}
     assert {ch: j[1:] for ch, j in joint_test.JOINTS.items()} == limits
 
