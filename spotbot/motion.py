@@ -18,14 +18,14 @@ from .geometry import (
     leg_points,
     to_us,
 )
-from .points import PointFile
+from .points import FORWARD_FOLDED, Point, PointFile
 
 FOOT_X = 11.5  # mm ahead of its hip, where a foot is when the robot lies down
 US_PER_SECOND = 110  # fastest any joint moves at speed 1, about 15 degrees per second
 SPEEDS = {1: 1, 2: 2, 3: 4, 4: 6, 5: 8}  # times as fast. 5 is about 120 degrees per second.
 SPARE = 1.25  # how much faster than that the servos may go, so they keep up
 LONGEST_STEP = 0.06  # seconds of movement in one go, however late we are
-SAMPLES = 200  # places checked along each part of a path
+SAMPLES = 60  # places checked along each part of a path. The Pi needs a while for each.
 ROUNDING = 1  # us; limits are rounded to whole numbers
 KNEE_FLOOR = 15  # mm from the knee pivot down to the floor, at least
 BALANCE = 25  # mm from the middle of the body to the nearest foot, at least
@@ -227,6 +227,17 @@ def joint_problems(positions: dict[str, float], servos: dict, points: PointFile)
     return found
 
 
+class Snapshot:
+    """The measured points as they are now. Far quicker to look up than the file they came from."""
+
+    def __init__(self, points: PointFile) -> None:
+        self._points = {(letter, name): points.get(letter, name)
+                        for letter, joint in JOINTS.items() for name in (*joint.point_names, FORWARD_FOLDED)}
+
+    def get(self, letter: str, name: str) -> Point:
+        return self._points[letter, name]
+
+
 def plan(servos: dict, points: PointFile) -> dict[tuple[str, str], Path]:
     """Every move there is, all checked. Raises NotNow if the robot can't do them safely."""
     unmeasured = [k for k, j in JOINTS.items()
@@ -234,6 +245,7 @@ def plan(servos: dict, points: PointFile) -> dict[tuple[str, str], Path]:
     unready = sorted({*unmeasured, *points.repaired()})
     if unready:
         raise NotNow(f"Calibrate these joints first: {', '.join(unready)}")
+    points = Snapshot(points)
     try:
         paths = {(a, b): Path(a, b, points) for a, b in (*NEXT.items(), ("sit", RESTING), *(("stand", name) for name in STANDING))}
     except ValueError as error:

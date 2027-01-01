@@ -153,7 +153,8 @@ def test_path_ends_and_speed(points, start, end):
     assert fastest <= US_PER_SECOND * 1.01
 
 
-def test_live_files_allow_every_move():
+def test_live_files_allow_every_move(monkeypatch):
+    monkeypatch.setattr("spotbot.motion.SAMPLES", 400)  # closer together than there is time for on the Pi
     servos = ServoConfiFile(str(ROOT / "servo_config.yml"), SimulatedServoController()).servos
     assert len(plan(servos, PointFile(ROOT / "pose_config.yml"))) == len(MOVES)
 

@@ -144,6 +144,7 @@ def main() -> None:
         signal.signal(name, stop)
     robot = Spotbot(["-t"] if simulate else [])  # never shown: it connects, and sets up the watchdog
     try:
+        print("Checking every move first...", flush=True)
         session = BodySession(robot.bank)
         print("SIMULATOR: nothing will move." if simulate else "THIS MOVES THE REAL ROBOT.")
         print("Fold its legs into the Resting pose, and keep hands clear. The servos can jump as they start.")
