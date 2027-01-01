@@ -1,0 +1,126 @@
+# Joint positions measured on the robot. The calibration screen updates this file.
+# 'check' means a value was worked out after a repair and still needs confirming.
+A:
+  folded:
+    us: 540
+    measured: '2026-12-31'
+    check: false
+  square:
+    us: 
+    measured: 
+    check: false
+  straight:
+    us: 
+    measured: 
+    check: false
+B:
+  level:
+    us: 1727.75
+    measured: '2026-12-31'
+    check: false
+  down:
+    us: 
+    measured: 
+    check: false
+C:
+  vertical:
+    us: 1259
+    measured: '2026-12-31'
+    check: false
+  out:
+    us: 
+    measured: 
+    check: false
+D:
+  folded:
+    us: 544
+    measured: '2026-12-31'
+    check: false
+  square:
+    us: 
+    measured: 
+    check: false
+  straight:
+    us: 
+    measured: 
+    check: false
+E:
+  level:
+    us: 1736.75
+    measured: '2026-12-31'
+    check: false
+  down:
+    us: 
+    measured: 
+    check: false
+F:
+  vertical:
+    us: 1243.25
+    measured: '2026-12-31'
+    check: false
+  out:
+    us: 
+    measured: 
+    check: false
+G:
+  folded:
+    us: 1916
+    measured: '2026-12-31'
+    check: false
+  square:
+    us: 
+    measured: 
+    check: false
+  straight:
+    us: 
+    measured: 
+    check: false
+H:
+  level:
+    us: 828.75
+    measured: '2026-12-31'
+    check: false
+  down:
+    us: 
+    measured: 
+    check: false
+I:
+  vertical:
+    us: 1337.75
+    measured: '2026-12-31'
+    check: false
+  out:
+    us: 
+    measured: 
+    check: false
+J:
+  folded:
+    us: 1928
+    measured: '2026-12-31'
+    check: false
+  square:
+    us: 
+    measured: 
+    check: false
+  straight:
+    us: 
+    measured: 
+    check: false
+K:
+  level:
+    us: 855.75
+    measured: '2026-12-31'
+    check: false
+  down:
+    us: 
+    measured: 
+    check: false
+L:
+  vertical:
+    us: 1215.25
+    measured: '2026-12-31'
+    check: false
+  out:
+    us: 
+    measured: 
+    check: false
