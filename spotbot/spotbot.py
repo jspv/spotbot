@@ -103,9 +103,13 @@ class Spotbot(App):
         self._calibration = CalibrateScreen(self.bank, self.servo_configfile)
         self.push_screen(self._calibration)
 
+    @property
+    def calibrating(self) -> bool:
+        return self._calibration is not None and self._calibration in self.screen_stack
+
     async def on_event(self, event: events.Event) -> None:
         if isinstance(event, events.Key) and event.key != "space":
-            if self._calibration in self.screen_stack and self._calibration.key_seen():
+            if self.calibrating and self._calibration.key_seen():
                 return
         await super().on_event(event)
 

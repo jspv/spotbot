@@ -1,4 +1,5 @@
 """The calibration screen, driven by real key presses at 80x24, with time running 50 times faster."""
+import threading
 import time
 
 import pytest
@@ -306,3 +307,21 @@ async def test_closing_the_app_stops_everything(opened):
         opened.exit()
     opened.shut_down()
     assert not opened.relay.is_active() and session.phase == "cut" and us(opened, "A") == 0
+
+
+async def test_only_the_worker_uses_the_serial_port(opened):
+    """Two threads asking at once would get each other's answers."""
+    async with opened.run_test(size=SIZE) as pilot:
+        port, users = opened.servo_ctl._port, set()
+        write = port.write
+
+        def record(data):
+            users.add(threading.current_thread() is threading.main_thread())
+            write(data)
+
+        port.write = record
+        await power_on(pilot)
+        await pilot.pause(0.3)
+        await press(pilot, "space")
+        await wait_for(pilot, lambda: us(opened, "A") == 0)
+        assert users == {False}

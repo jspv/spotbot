@@ -96,7 +96,7 @@ class MainScreen(Screen):
 
     def _poll_one(self) -> None:
         """Keep one position at a time up to date, since servos move slowly."""
-        if self.bank.powered:
+        if self.live:
             with self._cut_on_silence():
                 self._show([next(self._to_poll)])
 
@@ -105,7 +105,8 @@ class MainScreen(Screen):
 
     @property
     def live(self) -> bool:
-        return self.bank.powered
+        """Is this screen in charge of powered servos? The calibration screen takes over from it."""
+        return self.bank.powered and not self.app.calibrating
 
     def on_screen_resume(self) -> None:
         self._show_status()
