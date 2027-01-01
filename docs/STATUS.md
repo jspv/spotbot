@@ -3,17 +3,17 @@
 Last updated 2027-01-01.
 
 Development stopped in 2023 and restarted in December 2026. The app now uses uv and current packages, with
-a rebuilt interface. **It has only been tested in the simulator, not on the robot.**
+a rebuilt interface. **It is installed on the Pi, but hasn't moved the robot yet.**
 
 ## Branches
 
 | Branch | Contents |
 |---|---|
 | `main` | Last commit from February 2023 |
-| `wip/textual-port-snapshot` | Uncommitted work found on the Pi, saved as it was. The Pi has this checked out, so it has **no working travel limits**. |
+| `wip/textual-port-snapshot` | Uncommitted work found on the Pi, saved as it was. It has **no working travel limits**. |
 | `feature/sim-and-servo-limits` | Builds on the snapshot: travel limits, simulator, tests and these docs |
 | `feature/app-update` | Builds on that: uv, current packages and the rebuilt interface |
-| `feature/calibration-screen` | Builds on that: the calibration screen |
+| `feature/calibration-screen` | Builds on that: the calibration screen. **The Pi runs this.** |
 
 ## Working in the simulator
 
@@ -42,6 +42,14 @@ a rebuilt interface. **It has only been tested in the simulator, not on the robo
 
 Not tried yet: any weight on the legs, which will draw much more current.
 
+## Checked on the Pi with servo power off, 2027-01-01
+
+- The app starts in about 10 s over SSH and uses about 25 MB of memory.
+- With the simulator, the calibration screen uses about 5% of the processor while holding and 15% while
+  moving, and updates the servos 20 times a second. Cutting power takes under 1 ms.
+- With the real Maestro, every servo reads off and the relay stays off. The relay pin is released on
+  quitting, and within half a second of the app being killed.
+
 ## Known problems
 
 1. **Most travel limits haven't been checked** against the robot's actual legs. Only the folded end of
@@ -55,10 +63,9 @@ Not tried yet: any weight on the legs, which will draw much more current.
 
 ## Next steps
 
-1. Install this version on the Pi.
-2. Calibrate on the robot for the first time, with the owner beside it. This measures the missing angles
+1. Calibrate on the robot for the first time, with the owner beside it. This measures the missing angles
    and limits. See [how to calibrate](../README.md#calibrating).
-3. A general check that stops the legs hitting each other, then standing up, poses and walking.
+2. A general check that stops the legs hitting each other, then standing up, poses and walking.
 
 ## To do: reprogram the Maestro
 
