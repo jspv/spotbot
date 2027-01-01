@@ -128,5 +128,6 @@ All 12 joints were measured in all four poses. The values are in `pose_config.ym
 - Shoulders have nothing to hit within their range, folded or extended. Their limits, like the knees' and the
   upper legs' other limits, are calculated from the poses. They are as far as walking should need, not where
   the joints stop.
-- The front left knee's folded position changed from 540 to 512, about 4° tighter.
+- The owner tightened the front left knee's folded position on purpose, from 540 to 512, about 4°.
+- `tools/jog.py`, used for the 2026-12-31 positions, was removed: the calibration screen replaces it.
 - In testing, Space cut live servo power at once, with the legs going limp.
