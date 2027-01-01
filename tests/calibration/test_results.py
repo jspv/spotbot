@@ -63,7 +63,6 @@ def test_repair_shift_moves_other_points_and_limits(points, servos):
     for name, us in (("square", 1284.5), ("straight", 1929.5)):
         assert points.get("A", name).us == us and points.get("A", name).check
     assert (servos["A"].min_us, servos["A"].max_us) == (641, 2000)  # safe side, absolute end
-    assert not points.limit_checked("A", "low") and not points.limit_checked("A", "high")
 
 
 def test_repair_shift_moves_the_folded_limit_too(points, servos):
@@ -129,8 +128,7 @@ def test_no_refit_advice_in_the_normal_range():
     assert refit_advice(A, 540) is None and refit_advice(A, 500) is None
 
 
-def test_checked_limits_are_remembered(points):
-    points.set_limit_checked("A", "low", True)
+def test_older_files_with_limit_checks_still_load(points):
+    assert "limits_checked" in points.path.read_text()
     points.save()
-    again = type(points)(points.path)
-    assert again.limit_checked("A", "low") and not again.limit_checked("A", "high")
+    assert "limits_checked" not in points.path.read_text() and type(points)(points.path).get("A", "folded").us == 540

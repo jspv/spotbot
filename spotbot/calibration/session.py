@@ -12,10 +12,9 @@ from dataclasses import dataclass, field
 from itertools import cycle
 
 from ..bank import NotReady, ServoBank, too_far_ahead
-from ..folding import PARTNER, knee_clear_us
 from ..points import FORWARD_FOLDED
 from .joints import JOINTS, US_PER_DEGREE
-from .poses import MEASURED_POSES, POSES, duration, interpolate, route, targets
+from .poses import POSES, duration, interpolate, route, targets
 from .results import (ABSOLUTE_US, REPAIRED, allowed, apply_scale, apply_shift, folded_angle,
                       refit_advice, snap, suggest_limits)
 
@@ -24,7 +23,6 @@ MOVE_SPEED = 6  # 150 us per second: just faster than our own moves, so servos k
 RELAY_SETTLE, START_GAP = 0.6, 0.5  # seconds
 IDLE_LIMIT, IDLE_WARNING = 600, 30  # seconds
 STOP_SHORT, KNEE_START = 10, 3  # degrees
-LIMIT_MARGIN = 2  # degrees a limit should leave beyond every pose
 STANDSTILL = 0.25  # seconds without movement before we believe a servo has stopped
 CLOSE_ENOUGH = 0.3  # us; the Maestro works in quarters
 
@@ -46,30 +44,9 @@ class Move:
 
 @dataclass
 class LimitCheck:
+    """How far forward an upper leg can go with its shin folded, before the foot hits the shoulder."""
     letter: str
-    end: str  # which end of the angle: low or high
     goal: float
-    poses: list[str]  # still to check from
-    result: float | None = None
-    total: int = 1
-
-    @property
-    def upper(self) -> bool:
-        """An upper leg: checked with its shin folded, then again with its knee open."""
-        return JOINTS[self.letter].kind == "upper"
-
-    @property
-    def number(self) -> int:
-        return self.total - len(self.poses) + 1
-
-    @property
-    def longer(self) -> bool:
-        """Is this end the joint's longest pulse?"""
-        return (self.end == "high") == (JOINTS[self.letter].sign > 0)
-
-    def tighter(self, us: float) -> float:
-        """This position, or the one from the previous check if that is tighter."""
-        return us if self.result is None else (min if self.longer else max)(us, self.result)
 
 
 @dataclass
@@ -253,39 +230,23 @@ class CalibrationSession:
         with self._lock:
             self._offered.pop(letter, None)
 
-    def limits_to_check(self) -> list[str]:
-        """Joints with an end that no pose has reached, in starting order from the body out."""
-        return [*"BHEK", *"CIFL"]
-
     def check_limit(self, letter: str) -> None:
-        """Move one joint slowly to its suggested limit, with the rest holding still."""
+        """Swing an upper leg slowly forwards with its shin folded, with the rest holding still."""
         joint = JOINTS[letter]
         with self._lock:
             self._must_hold()
             self._must_be_saved()
+            if joint.kind != "upper":
+                raise NotNow("This joint's limits come from the poses")
             try:
                 low, high = suggest_limits(joint, self.bank.servos[letter], self.points)
             except ValueError as error:
                 raise NotNow(str(error)) from error
-            if joint.kind == "upper":
-                end, poses = "high", ["resting" if joint.leg.startswith("front") else "fronts_down"] * 2
-            elif joint.kind == "shoulder":
-                end, poses = "low", ["resting", "tall"]
-            else:
-                raise NotNow("Knees are checked by the poses")
-            goal = high if (end == "high") == (joint.sign > 0) else low
-            for pose in poses:
-                self._check_route(pose)
-            self.limit = LimitCheck(letter, end, goal, poses, total=len(poses))
-            if self.folded_limit_known(letter) and not self.points.limit_checked(letter, end):
-                poses.pop(0)  # only the second check is left
-            self._sweep()
-
-    def folded_limit_known(self, letter: str) -> bool:
-        if JOINTS[letter].kind != "upper":
-            return False
-        folded = self.points.get(letter, FORWARD_FOLDED)
-        return folded.us is not None and not folded.check
+            pose = "resting" if joint.leg.startswith("front") else "fronts_down"
+            self._check_route(pose)
+            self.limit = LimitCheck(letter, high if joint.sign > 0 else low)
+            self._travel(pose)
+            self._moves.append(Move({letter: self.limit.goal}, pose, sweep=True))
 
     def halt(self) -> None:
         """Stop a limit check where it is."""
@@ -301,50 +262,18 @@ class CalibrationSession:
             check = self.limit
             return bool(check) and abs(self.reported[check.letter] - check.goal) <= CLOSE_ENOUGH
 
-    def poses_cut_off(self) -> list[str]:
-        """Poses this joint couldn't reach, or only just, if its limit were saved here."""
-        with self._lock:
-            if not self.limit:
-                return []
-            check, joint = self.limit, JOINTS[self.limit.letter]
-            result, side = check.tighter(self.reported[check.letter]), 1 if check.longer else -1
-            return [
-                POSES[key].title for key in MEASURED_POSES
-                if not (check.upper and check.number == 1 and POSES[key].points["knee"] != "folded")
-                and (result - self.points.get(check.letter, POSES[key].point_name(joint)).us) * side
-                < LIMIT_MARGIN * US_PER_DEGREE
-            ]
-
     def snap_limit(self) -> None:
-        """Keep this end of the travel, or the tighter one if it is checked from two poses."""
+        """Keep this as the furthest forward this upper leg may go with its shin folded."""
         with self._lock:
             self._must_hold()
             if not self.limit:
                 raise NotNow("No limit is being checked")
             self._must_be_settled()
-            check = self.limit
-            result = check.tighter(self.reported[check.letter])
-            if len(check.poses) == 1:
-                servo = self.bank.servos[check.letter]
-
-                def change():
-                    if check.longer:
-                        servo.max_us = math.floor(result)
-                    else:
-                        servo.min_us = math.ceil(result)
-                    self.points.set_limit_checked(check.letter, check.end, True)
-
-                self._save(change)
-                self._end_limit()
-            else:
-                if check.upper:  # a limit of its own, not a first look at the same one
-                    us = math.floor(result) if check.longer else math.ceil(result)
-                    self._save(lambda: self.points.set(check.letter, FORWARD_FOLDED, us, self.today()))
-                else:
-                    check.result = check.goal = result
-                check.poses.pop(0)
-                self._put_back(check.letter)
-                self._sweep()
+            letter = self.limit.letter
+            safe = math.floor if JOINTS[letter].sign > 0 else math.ceil
+            us = safe(self.reported[letter])
+            self._save(lambda: self.points.set(letter, FORWARD_FOLDED, us, self.today()))
+            self._end_limit()
 
     def cancel_limit(self) -> None:
         with self._lock:
@@ -604,20 +533,10 @@ class CalibrationSession:
         self._moves.append(Move({letter: self._approach(letter, pose)}, pose))
         self._phase = "moving"
 
-    def _sweep(self) -> None:
-        check, pose = self.limit, self.limit.poses[0]
-        self._travel(pose)
-        if check.upper and check.number == 2:
-            knee = PARTNER[check.letter]
-            self._moves.append(Move({knee: knee_clear_us(knee, self.points)}, pose))
-        self._moves.append(Move({check.letter: check.goal}, pose, sweep=True))
-
     def _end_limit(self) -> None:
-        check, self.limit = self.limit, None
-        self._put_back(check.letter)
-        if check.upper:
-            self._put_back(PARTNER[check.letter])  # only now, or the foot could hit the shoulder
-        if self.pose_after_moves() not in ("resting", "tall"):
+        letter, self.limit = self.limit.letter, None
+        self._put_back(letter)
+        if self.pose_after_moves() != "resting":
             self._travel("resting")
 
     def _update_angles(self, letter: str, joint) -> None:
@@ -634,17 +553,7 @@ class CalibrationSession:
                 else:
                     servo.max_us = math.floor(folded)
             return
-        unseen = {"upper": "high", "shoulder": "low"}.get(joint.kind)
-        for end in ("low", "high"):
-            upwards = (end == "high") == (joint.sign > 0)
-            if end != unseen:
-                self.points.set_limit_checked(letter, end, True)
-            elif self.points.limit_checked(letter, end):
-                continue  # found on the robot, which beats the sums
-            if upwards:
-                servo.max_us = high if end != unseen else min(high, servo.max_us)
-            else:
-                servo.min_us = low if end != unseen else max(low, servo.min_us)
+        servo.min_us, servo.max_us = low, high
 
     def _fold_warnings(self) -> list[str]:
         warnings = []

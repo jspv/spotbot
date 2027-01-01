@@ -111,11 +111,22 @@ propped up. No jumps or problems were reported. These results replace the joint 
 
 ## 2027-01-01: first calibration in the app
 
-- **How far an upper leg can swing forwards depends on its knee.** Seen on the front left leg: with the
-  shin folded flat against the upper leg, the foot hits the shoulder sooner than it would with the shin
-  extended. Front left was measured at 942 µs, then at 1004, about 102° (12° forward of straight down).
-- With the knee 45° open, the foot clears the shoulder (the owner's observation). So each upper leg now
-  has two limits, and the app links it to its knee.
-- In the limit checks so far, the only contact was on the front legs, foot to shoulder, with the shin folded
-  flat. Nothing else touched, so the earlier stops saved for the other joints aren't physical limits.
-- Shoulders are checked to 15° inwards, which is as far as walking should need, not where they stop.
+All 12 joints were measured in all four poses. The values are in `pose_config.yml`.
+
+- **The only contact that limits a single joint is the foot against its own shoulder,** when an upper leg
+  swings forwards with its shin folded. With the knee 45° open, the foot clears it: all four legs then
+  reached 135° without touching anything.
+- Furthest forward with the shin folded, leaving a small gap:
+
+  | Upper leg | µs | Angle |
+  |---|---|---|
+  | Front left (B) | 1004 | 102° |
+  | Front right (H) | 1458 | 86° |
+  | Rear left (E) | 1037 | 98° |
+  | Rear right (K) | 1488 | 93° |
+
+- Shoulders have nothing to hit within their range, folded or extended. Their limits, like the knees' and the
+  upper legs' other limits, are calculated from the poses. They are as far as walking should need, not where
+  the joints stop.
+- The front left knee's folded position changed from 540 to 512, about 4° tighter.
+- In testing, Space cut live servo power at once, with the legs going limp.

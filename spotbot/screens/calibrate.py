@@ -14,6 +14,7 @@ from textual.widgets import Header, Static
 from ..calibration.joints import JOINTS, US_PER_DEGREE
 from ..calibration.poses import MEASURED_POSES, POSES
 from ..calibration.session import CalibrationSession, NotNow
+from ..points import FORWARD_FOLDED
 from .confirm import ConfirmScreen
 from .menu import MenuItem, MenuScreen
 
@@ -36,6 +37,9 @@ _HELP = {
 }
 
 
+_LIMIT_INSTRUCTION = "Shin folded: how far forward can it swing before the foot reaches the shoulder?"
+
+
 def today() -> str:
     return date.today().isoformat()
 
@@ -43,15 +47,6 @@ def today() -> str:
 def _joint_name(letter: str) -> str:
     joint = JOINTS[letter]
     return f"{joint.leg.capitalize()} {_NAMES[joint.kind]}"
-
-
-def _limit_instruction(limit) -> str:
-    if limit.upper:
-        knee = "knee 45° open" if limit.number == 2 else "shin folded"
-        return f"Check {limit.number} of {limit.total}, {knee}: how far forward can it swing?"
-    leg = "extended" if limit.number == 2 else "folded"
-    return (f"Check {limit.number} of {limit.total}, leg {leg}: how far in can it tilt? "
-            "Don't straighten it.")
 
 
 class CalibrateScreen(Screen):
@@ -148,7 +143,7 @@ class CalibrateScreen(Screen):
         number = f"Pose {MEASURED_POSES.index(pose.key) + 1} of 4: " if pose.key in MEASURED_POSES else ""
         heading, instruction = f"{number}{pose.title:<20}", pose.instruction
         if (limit := session.limit) and self.live:
-            heading, instruction = f"Limit check: {_joint_name(limit.letter)}", _limit_instruction(limit)
+            heading, instruction = f"Limit check: {_joint_name(limit.letter)}", _LIMIT_INSTRUCTION
         self._put("title", f"Calibrate   {heading} {_PHASES[phase]}")
         self._put("instruction", instruction, layout=True)
         for letter in JOINTS:
@@ -239,7 +234,7 @@ class CalibrateScreen(Screen):
         if not self.live:
             await self._power_on()
         elif self.session.limit:
-            await self._snap_limit()
+            await self._try(self.session.snap_limit)
         elif await self._snap():
             following = (MEASURED_POSES.index(self.session.pose) + 1) % len(MEASURED_POSES)
             if await self._try(lambda: self.session.go(MEASURED_POSES[following])) and not following:
@@ -259,22 +254,16 @@ class CalibrateScreen(Screen):
         if not await self._settle_changes():
             return
         items = []
-        for i, letter in enumerate(self.session.limits_to_check(), 1):
-            end, way = ("high", "forwards") if JOINTS[letter].kind == "upper" else ("low", "inwards")
+        for i, letter in enumerate("BHEK", 1):
+            folded = self.points.get(letter, FORWARD_FOLDED)
             ready = all(self.points.get(letter, name).us is not None for name in JOINTS[letter].point_names)
-            state = self._limit_state(letter, end) if ready else "measure its poses first"
-            items.append(MenuItem(str(i), f"{_joint_name(letter)}, {way}: {state}", letter if ready else None))
+            state = ("measure its poses first" if not ready else "not checked" if folded.us is None
+                     else "check again after the repair" if folded.check else "checked")
+            items.append(MenuItem(str(i), f"{_joint_name(letter)}: {state}", letter if ready else None))
         letter = await self.app.push_screen_wait(MenuScreen("Check a limit", items))
         if letter and await self._try(lambda: self.session.check_limit(letter)):
             self.cursor = next((row, letters.index(letter)) for row, letters in enumerate(GRID)
                                if letter in letters)
-
-    def _limit_state(self, letter: str, end: str) -> str:
-        checked = self.points.limit_checked(letter, end)
-        if JOINTS[letter].kind != "upper" or self.session.folded_limit_known(letter):
-            return "checked" if checked else (
-                "checked with shin folded only" if JOINTS[letter].kind == "upper" else "not checked")
-        return "not checked"
 
     @work(exclusive=True)
     async def action_cancel(self) -> None:
@@ -319,17 +308,6 @@ class CalibrateScreen(Screen):
             question += f"\nRepaired {', '.join(others)} may jump by up to 14°."
         if await self.app.push_screen_wait(ConfirmScreen(question)):
             await self._try(lambda: self.session.power_on(clock()))
-
-    async def _snap_limit(self) -> None:
-        limit, poses = self.session.limit, self.session.poses_cut_off()
-        if limit and poses:
-            name = _joint_name(limit.letter).lower()
-            question = (f"This limit stops the {name} before, or only just at,\n"
-                        f"its position in {', '.join(poses)}.\n"
-                        "Save it only if something really touches here. Save it?")
-            if not await self.app.push_screen_wait(ConfirmScreen(question)):
-                return
-        await self._try(self.session.snap_limit)
 
     async def _snap(self) -> bool:
         results = []

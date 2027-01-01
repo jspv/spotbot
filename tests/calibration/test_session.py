@@ -7,7 +7,6 @@ import pytest
 from spotbot.bank import ServoBank
 from spotbot.calibration.joints import JOINTS
 from spotbot.calibration.session import CalibrationSession, NotNow
-from spotbot.folding import knee_clear_us
 from spotbot.Servo.servo_maestro import ServoController
 from spotbot.simulation import SimulatedRelay
 
@@ -406,106 +405,67 @@ def test_holding_with_keys_never_cuts(rig):
 
 # Limits
 
-def test_limits_tighten_by_themselves_but_never_widen(rig):
+def test_limits_come_from_the_measured_poses(rig):
     rig.start()
     servos = rig.bank.servos
-    servos["C"].max_us = 1300  # tighter than 75 degrees inwards
+    servos["C"].max_us = 1284  # from the first calibration: saved upright by mistake
     rig.measure_everything()
-    assert servos["A"].max_us == 1757 and servos["A"].min_us == 540
-    assert servos["I"].min_us == 1231  # was 896
-    assert servos["C"].max_us == 1300
-    limits = rig.session.limits_to_check()
-    assert limits == list("BHEK" "CIFL")
+    assert (servos["A"].min_us, servos["A"].max_us) == (540, 1757)
+    assert (servos["B"].min_us, servos["B"].max_us) == (761, 1727)
+    assert (servos["C"].min_us, servos["C"].max_us) == (1045, 1366)
+    assert servos["I"].min_us == 1231
 
 
-def test_limit_check_needs_measured_angles(rig):
+def test_only_upper_legs_need_a_check_once_measured(rig):
     rig.start()
     with pytest.raises(NotNow, match="measured"):
         rig.session.check_limit("B")
+    rig.measure_everything()
+    for letter in "AC":
+        with pytest.raises(NotNow, match="poses"):
+            rig.session.check_limit(letter)
 
 
-def clear(rig, letter):
-    return knee_clear_us(letter, rig.points)
-
-
-def test_front_upper_limit_is_checked_folded_then_with_the_knee_open(rig, points):
+def test_front_upper_leg_is_checked_with_its_shin_folded(rig, points):
     rig.start()
     rig.measure_everything()
     rig.sent.clear()
     rig.session.check_limit("B")
-    assert (rig.session.limit.number, rig.session.limit.total) == (1, 2)
     rig.until("checking")
     rig.run(12)
     rig.session.halt()  # the foot is about to touch
     rig.run(2)
-    folded = rig.us("B")
-    assert {letter for letter, _ in rig.sent} == {"B"} and 1083 < folded < 1300
-    assert rig.session.poses_cut_off() == []  # short of straight down, which is fine when folded
+    reached = rig.us("B")
     rig.session.snap_limit()
-    assert points.get("B", "forward_folded").us == pytest.approx(folded, abs=1)
-    assert points.get("B", "forward_folded").us >= folded
-    assert not points.limit_checked("B", "high")
-    rig.sent.clear()
+    assert reached <= points.get("B", "forward_folded").us < reached + 1
+    assert rig.bank.servos["B"].min_us == 761  # the limit with its knee open stays
+    rig.until("holding")
+    rig.run(1)
+    assert rig.us("B") == 1727.75 and rig.session.limit is None and rig.session.pose == "resting"
+    assert {letter for letter, _ in rig.sent} == {"B"}
+
+
+def test_rear_upper_limit_check_moves_the_fronts_down_first(rig, points):
+    rig.start()
+    rig.measure_everything()
+    square = points.get("A", "square").us
+    rig.session.check_limit("E")
     rig.until("checking")
-    assert rig.session.limit.number == 2
-    assert rig.us("A") == pytest.approx(clear(rig, "A"), abs=0.5)
-    first_open = next(i for i, (k, _) in enumerate(rig.sent) if k == "A")
-    assert all(us >= folded for k, us in rig.sent[:first_open] if k == "B")
+    assert rig.us("B") == pytest.approx(1083.35, abs=0.5)
+    assert rig.us("A") == square  # a folded front shin could hit its own shoulder
+    assert rig.us("E") == pytest.approx(1736.75, abs=6)
     rig.until("holding")
     rig.run(2)
-    assert rig.us("B") == pytest.approx(1727.75 - 135 * 7.16, abs=1)
-    rig.sent.clear()
     rig.session.snap_limit()
-    assert points.limit_checked("B", "high") and rig.bank.servos["B"].min_us == 761
+    assert points.get("E", "forward_folded").us == rig.bank.servos["E"].min_us
     rig.until("holding")
     rig.run(1)
-    assert rig.us("B") == 1727.75 and rig.us("A") == 540 and rig.session.limit is None
-    letters = [k for k, _ in rig.sent if k in "AB"]
-    assert letters == sorted(letters, reverse=True)  # all the way back before the knee folds
-
-
-def test_a_known_folded_limit_is_not_measured_again(rig, points):
-    rig.start()
-    rig.measure_everything()
-    points.set("B", "forward_folded", 1004, TODAY)
-    rig.session.check_limit("B")
-    assert rig.session.limit.number == 2
-    rig.until("checking")
-    assert rig.us("A") == pytest.approx(clear(rig, "A"), abs=0.5)
-    rig.session.halt()
-    rig.run(1)
-    rig.session.cancel_limit()
-    rig.until("holding")
-    points.set_limit_checked("B", "high", True)  # both known: asking again means measure both
-    rig.session.check_limit("B")
-    assert rig.session.limit.number == 1
-
-
-def test_rear_upper_limit_check_moves_the_fronts_down_first(rig):
-    rig.start()
-    rig.measure_everything()
-    square = rig.points.get("A", "square").us
-    for number in (1, 2):
-        if number == 1:
-            rig.session.check_limit("E")
-        rig.until("checking")
-        assert rig.session.limit.number == number
-        assert rig.us("B") == pytest.approx(1083.35, abs=0.5)
-        assert rig.us("A") == square  # a folded front shin could hit its own shoulder
-        assert rig.us("E") == pytest.approx(1736.75, abs=6)
-        rig.until("holding")
-        rig.run(2)
-        rig.session.snap_limit()
-    rig.until("holding")
-    rig.run(1)
-    assert rig.session.pose == "resting" and rig.us("B") == 1727.75
-    assert rig.us("A") == 540 and rig.us("D") == 544
+    assert rig.session.pose == "resting" and rig.us("B") == 1727.75 and rig.us("A") == 540
 
 
 def test_halt_stops_a_limit_check_where_it_is(rig, points):
     rig.start()
     rig.measure_everything()
-    points.set("B", "forward_folded", 1004, TODAY)
     rig.session.check_limit("B")
     rig.until("checking")
     rig.run(5)
@@ -517,68 +477,7 @@ def test_halt_stops_a_limit_check_where_it_is(rig, points):
     rig.session.adjust("B", 20)  # back off
     rig.run(2)
     rig.session.snap_limit()
-    assert rig.bank.servos["B"].min_us >= stopped + 20
-
-
-def test_shoulder_inward_limit_keeps_the_tighter_result(rig):
-    rig.start()
-    rig.measure_everything()
-    rig.session.check_limit("C")
-    rig.until("checking")
-    rig.until("holding")
-    rig.run(2)
-    rig.session.snap_limit()  # from resting, all the way
-    rig.until("checking")
-    assert rig.session.pose == "tall"
-    rig.run(1)
-    rig.session.halt()
-    rig.run(2)
-    stopped = rig.us("C")
-    rig.session.snap_limit()
-    assert rig.bank.servos["C"].max_us == int(stopped) < 1366
-    rig.until("holding")
-    rig.run(1)
-    assert rig.us("C") == 1259
-
-
-def test_limit_that_stops_short_of_a_pose_is_noticed(rig, points):
-    rig.start()
-    rig.measure_everything()
-    points.set("B", "forward_folded", 1004, TODAY)
-    rig.session.check_limit("B")
-    rig.until("checking")
-    rig.run(3)  # about a fifth of the way: nowhere near straight down
-    rig.session.halt()
-    rig.run(2)
-    assert rig.session.poses_cut_off() == ["TALL"]
-    rig.session.cancel_limit()
-    rig.until("holding")
-    rig.session.check_limit("B")
-    rig.until("checking")
-    rig.until("holding")
-    rig.run(2)
-    assert rig.session.poses_cut_off() == []  # 135 degrees, well past straight down
-
-
-def test_limit_saved_with_the_leg_put_back_straight_is_noticed(rig):
-    rig.start()
-    rig.measure_everything()
-    rig.session.check_limit("C")
-    rig.until("checking")
-    rig.until("holding")
-    rig.run(2)
-    assert rig.session.poses_cut_off() == []
-    assert (rig.session.limit.number, rig.session.limit.total) == (1, 2)
-    rig.session.snap_limit()
-    rig.until("checking")
-    rig.until("holding")
-    rig.run(2)
-    assert (rig.session.limit.number, rig.session.limit.total) == (2, 2)
-    for _ in range(8):  # what happened on the robot: straightened, as for the Tall pose
-        rig.session.adjust("C", -20)
-        rig.run(1)
-    assert rig.us("C") == 1259
-    assert rig.session.poses_cut_off() == ["RESTING", "SHINS DOWN", "TALL"]
+    assert points.get("B", "forward_folded").us >= stopped + 20
 
 
 def test_cancelling_a_limit_check_puts_the_joint_back(rig, points):
@@ -592,7 +491,7 @@ def test_cancelling_a_limit_check_puts_the_joint_back(rig, points):
     rig.until("holding")
     rig.run(1)
     assert rig.us("B") == 1727.75 and rig.bank.servos["B"].min_us == before
-    assert not points.limit_checked("B", "high")
+    assert points.get("B", "forward_folded").us is None
 
 
 # Finishing
@@ -636,7 +535,6 @@ def test_snap_never_saves_the_position_before_an_adjustment(rig, points, wait):
 def test_backing_off_from_contact_is_kept_in_the_limit(rig):
     rig.start()
     rig.measure_everything()
-    rig.points.set("B", "forward_folded", 1004, TODAY)
     rig.session.check_limit("B")
     rig.until("checking")
     rig.run(5)
@@ -651,7 +549,7 @@ def test_backing_off_from_contact_is_kept_in_the_limit(rig):
             break
         except NotNow:
             pass
-    assert rig.bank.servos["B"].min_us >= contact + 20
+    assert rig.points.get("B", "forward_folded").us >= contact + 20
 
 
 def test_discarding_makes_an_unmeasured_joint_unset_again(rig, points):
@@ -781,7 +679,7 @@ def test_repair_mark_goes_once_every_position_is_measured_again(rig, points):
 def test_a_refused_limit_check_leaves_nothing_behind(rig, points):
     rig.start()
     rig.measure_everything()
-    points.set("A", "straight", 2020, TODAY)  # needed for the second half, in Tall
+    points.set("B", "down", 480, TODAY)  # needed to get the front legs out of the way
     with pytest.raises(NotNow, match="refit"):
-        rig.session.check_limit("C")
+        rig.session.check_limit("E")
     assert rig.session.limit is None and rig.session.phase == "holding"

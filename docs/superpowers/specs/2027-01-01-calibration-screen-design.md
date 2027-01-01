@@ -165,29 +165,29 @@ and which way to refit it. Refitting is the right repair: it keeps the joint cle
 
 ### Limits
 
-After the poses, the app works out limits from the measured angles:
+**Changed on 2027-01-01, after the first calibration.** The first version also swept the shoulders inwards
+and the upper legs forwards on an open knee. The owner pointed out that nothing is there to hit.
 
-| Joint | Range | How each end is checked |
-|---|---|---|
-| Knee | Folded to 170° | Folded is already measured in Resting. From Tall, the knee moves only from 180° to 170°. |
-| Front upper legs | 0° to 135° (45° forward of straight down) | From Resting, shin folded, then again with the knee 45° open |
-| Rear upper legs | 0° to 135° | From Resting, with the front legs first moved straight down, shins pointing forwards. Also twice, like the front legs |
-| Shoulder | 75° to 120° | From Resting, and inwards also from Tall; the tighter result is kept |
+After every snap, the app works out limits from the measured angles:
 
-The front legs move out of the way because a folded rear leg swung forward would reach about 14 cm, and a
-resting front leg starts about 10 cm from the rear hip. No check sweeps a knee through 90° with the upper
-legs down. These distances come from the SpotMicroESP32 drawings (hips 207.5 mm apart), and the owner's
-shoulder parts differ, so the first run of each check is done slowly with the owner watching.
+| Joint | Range |
+|---|---|
+| Knee | Folded, as measured in Resting, to 170° |
+| Upper leg | 0° to 135° (45° forward of straight down) |
+| Shoulder | 75° to 120° |
 
-**Changed on 2027-01-01, after the first calibration.** With the shin folded, the foot hits the shoulder;
-with the knee 45° open it doesn't. Upper legs therefore have a second limit that applies until the knee is
-45° open, and the knee can't fold past 45° while the upper leg is beyond it (`spotbot/folding.py`). By the
-same drawings, a rear foot with its knee 45° open stays at least 7 cm from the front hips. At 90° it could
-come within 1 cm.
+This is as far as walking should need, not as far as the joint can go. Limits are whole µs, rounded towards
+the safe side.
 
-This is as far as walking should need, not as far as the joint can go. The owner picks one joint; it moves
-slowly towards the limit while the rest hold. **Any key stops it there.** They back off if it touched, then
-snap. Limits are saved as whole µs, rounded towards the safe side. Unchecked limits stay marked as such.
+**One check is done by hand, for each upper leg:** with its shin folded, the foot hits its own shoulder. The
+leg swings slowly forwards while the rest hold, and **any key stops it there.** The owner leaves a small gap,
+then snaps. This limit applies until the knee is 45° open, when the foot clears, and the knee can't fold past
+45° while the upper leg is beyond it (`spotbot/folding.py`).
+
+For a rear leg, the front legs first move straight down, shins pointing forwards: a folded rear leg swung
+forward would reach about 14 cm, and a resting front leg starts about 10 cm from the rear hip. These distances
+come from the SpotMicroESP32 drawings (hips 207.5 mm apart). Two moving legs meeting depends on both of them,
+so that belongs in the leg-collision check.
 
 Calibration itself sometimes has to pass a limit: Tall needs 180°, and a knee may need to fold a little
 further than last time. So on this screen a joint may go 5° past its saved point or limit, or 20° if marked

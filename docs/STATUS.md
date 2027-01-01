@@ -23,7 +23,9 @@ a rebuilt interface. **It is installed on the Pi, but hasn't moved the robot yet
 - A servo that is off can only be started at its measured Resting position, after a question.
 - Turning power on first makes sure every servo is off. Power goes off on quitting, an error or a silent Maestro.
 - Save Config works, and keeps the previous version.
-- The calibration screen goes through all four poses, saves them, handles repairs and checks limits.
+- The calibration screen goes through all four poses, saves them and handles repairs. It also
+  measures how far each upper leg can swing with its shin folded.
+- An upper leg can't swing far forward unless its knee is at least 45° open, so the foot misses the shoulder.
 - Servo power goes off if the app crashes, is killed or loses its connection.
 
 ## Checked on the robot, 2026-12-31
@@ -42,6 +44,11 @@ a rebuilt interface. **It is installed on the Pi, but hasn't moved the robot yet
 
 Not tried yet: any weight on the legs, which will draw much more current.
 
+## Checked on the robot, 2027-01-01
+
+- **First full calibration, done on the calibration screen:** all 12 joints in all four poses, and the
+  shin-folded limit of each upper leg. Space cut live servo power at once.
+
 ## Checked on the Pi with servo power off, 2027-01-01
 
 - The app starts in about 10 s over SSH and uses about 25 MB of memory.
@@ -52,10 +59,9 @@ Not tried yet: any weight on the legs, which will draw much more current.
 
 ## Known problems
 
-1. **Most travel limits haven't been checked** against the robot's actual legs. Only the folded end of
-   each knee has.
-2. **Degree mode can't move anything yet.** Each joint needs a second measured angle, which the first
-   calibration will give it.
+1. **Nothing stops two legs hitting each other.** Each joint has its own limits, and each upper leg is linked
+   to its knee, but a rear foot can still reach a front leg.
+2. **Degree mode hasn't been tried on the robot.** Every joint now has the two angles it needs.
 3. **Home angles in the servo config are wrong,** and nothing uses them. Left and right joints turn in
    opposite directions, but the config gives both sides the same angles. Shoulder angles (C, F, I and L) look
    wrong too: maximum 0°, minimum 42.05°, home 100°.
@@ -63,9 +69,8 @@ Not tried yet: any weight on the legs, which will draw much more current.
 
 ## Next steps
 
-1. Calibrate on the robot for the first time, with the owner beside it. This measures the missing angles
-   and limits. See [how to calibrate](../README.md#calibrating).
-2. A general check that stops the legs hitting each other, then standing up, poses and walking.
+1. A check, worked out from the leg dimensions and measured angles, that stops the legs hitting each other.
+2. Then standing up, poses and walking.
 
 ## To do: reprogram the Maestro
 

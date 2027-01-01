@@ -69,8 +69,6 @@ def apply_shift(joint: Joint, servo, points: PointFile, snapped: str, delta_us: 
         points.set(joint.letter, FORWARD_FOLDED, folded.us + delta_us, folded.measured, check=True)
     low, high = _within_absolute(servo.min_us + delta_us, servo.max_us + delta_us)
     servo.min_us, servo.max_us = math.ceil(low), math.floor(high)
-    for end in ("low", "high"):
-        points.set_limit_checked(joint.letter, end, False)
 
 
 def _scale(joint: Joint, points: PointFile):

@@ -29,8 +29,7 @@ _PULSE = Or(None, lambda us: isinstance(us, (int, float)) and 300 <= us <= 3000,
             error="us needs to be empty, or between 300 and 3000")
 _POINT = {"us": _PULSE, "measured": Or(None, str), "check": bool}
 _FILE = Schema({
-    letter: {**{name: _POINT for name in names}, "limits_checked": {"low": bool, "high": bool},
-             Optional("repaired"): bool,
+    letter: {**{name: _POINT for name in names}, Optional("repaired"): bool,
              **({Optional(FORWARD_FOLDED): _POINT} if "level" in names else {})}
     for letter, names in POINT_NAMES.items()
 })
@@ -48,6 +47,8 @@ class PointFile:
         self.path = Path(path)
         try:
             self._data = YAML().load(self.path.read_text())
+            for joint in self._data.values():
+                joint.pop("limits_checked", None)  # no longer used, but in older files
             plain = {k: {n: p if isinstance(p, bool) else dict(p) for n, p in v.items()} for k, v in self._data.items()}
             _FILE.validate(plain)
         except SchemaError as error:
@@ -65,13 +66,6 @@ class PointFile:
     def set(self, letter: str, name: str, us: float | None, measured: str | None,
             check: bool = False) -> None:
         self._data[letter].setdefault(name, {}).update(us=us, measured=measured, check=check)
-
-    def limit_checked(self, letter: str, end: str) -> bool:
-        """Has this travel limit been seen to be safe? Ends are the low and high angle."""
-        return self._data[letter]["limits_checked"][end]
-
-    def set_limit_checked(self, letter: str, end: str, checked: bool) -> None:
-        self._data[letter]["limits_checked"][end] = checked
 
     def repaired(self) -> set[str]:
         """Joints that were repaired and haven't been fully calibrated since."""
