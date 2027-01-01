@@ -79,8 +79,14 @@ Since then, the robot has carried its own weight: see below.
 
 ## Next steps
 
-1. Try lifting feet again in `tools/sit_stand.py`. At speed 4 the robot fell over backwards once; momentum is
-   now limited, but that hasn't been tried on the robot.
+1. Tune the balance. After momentum was limited, all four feet lifted every time, five rounds in the last run. But
+   the body tour (`b`) still sits the robot back on its rear, even at speed 2, and then it recovers.
+   The tour goes 30 mm back, where the plan expects 62 mm of margin, or about 49 after momentum. So the weight
+   probably acts well behind the middle of the body, from where it is, rear legs giving under load, or both.
+   The owner also thinks it leans more than it needs to.
+   - Measure it: kitchen scales under the front and rear feet while standing.
+   - Idea from the owner: a motion sensor, to find the balance point and level the body automatically.
+     The Pi has I2C on, and BNO055 sample code in `~/src/gyro` from 2022.
 2. Use the leg-collision check in the app.
 3. Then walking.
 
