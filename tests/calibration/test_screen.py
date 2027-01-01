@@ -82,7 +82,8 @@ async def set_new_joints(pilot):
 
 
 def us(app, letter):
-    return app.servos[letter].position_us
+    """Where the simulated Maestro has the servo, without using the serial port."""
+    return app.servo_ctl._port.positions[app.servos[letter].channel] / 4
 
 
 async def test_opens_from_the_menu_with_power_off(app):
