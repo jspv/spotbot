@@ -10,7 +10,7 @@ So does 30 seconds without a key, losing the connection, or reaching the 3 minut
 """
 import contextlib, os, select, signal, subprocess, sys, termios, time, tty
 
-from joint_test import (GET_ERRORS, JOINTS, RELAY, SET_SPEED, SET_TARGET, SPEED, active, ask, away,
+from joint_test import (GET_ERRORS, GET_POSITION, JOINTS, RELAY, SET_SPEED, SET_TARGET, SPEED, active, ask, away,
                         put, stop)
 
 UP, DOWN, STEP = "up", "down", 5
@@ -59,6 +59,7 @@ def jog(GPIO, port, ch, get_key, settle=0.6, idle_limit=IDLE_LIMIT):
             if key is None:
                 if active(port) - {ch}:
                     raise SystemExit("CUT: another channel became active")
+                us = ask(port, GET_POSITION, ch) / 4     # the Maestro may stop at a limit of its own
                 if time.monotonic() - last_key >= idle_limit:
                     break
             elif key in (UP, DOWN):
@@ -72,6 +73,8 @@ def jog(GPIO, port, ch, get_key, settle=0.6, idle_limit=IDLE_LIMIT):
         GPIO.output(RELAY, GPIO.LOW)      # power off first, whatever happened
         signal.alarm(0)
         GPIO.cleanup(RELAY)
+        with contextlib.suppress(RuntimeError):
+            us = ask(port, GET_POSITION, ch) / 4         # where it really was, not where it was sent
         put(port, SET_TARGET, ch, 0)
         put(port, SET_SPEED, ch, 0)
     return us

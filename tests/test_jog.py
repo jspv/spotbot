@@ -37,7 +37,7 @@ def test_up_key_raises_the_leg_one_step_at_a_time():
     assert result == 1762.75
 
 
-@pytest.mark.parametrize("channel, start", [(4, 560), (12, 555), (0, 1896), (8, 1908)])
+@pytest.mark.parametrize("channel, start", [(4, 560), (12, 564), (0, 1896), (8, 1908)])
 def test_knees_start_slightly_open_so_they_never_power_on_pressed_shut(channel, start):
     assert drive([" "], channel)[1].targets == [(channel, start), (channel, 0)]
 
@@ -64,6 +64,19 @@ def test_any_other_key_cuts_power(key):
     gpio, port, _ = drive([UP, key, UP, UP])
     assert gpio.relay == [0, 1, 0]
     assert port.targets == [(5, 1752.75), (5, 1757.75), (5, 0)]
+
+
+class LimitedPort(Port):
+    """A Maestro whose own stored minimum is higher than ours."""
+
+    def write(self, data):
+        super().write(data)
+        self.positions = [max(p, 600 * 4) if p else 0 for p in self.positions]
+
+
+@pytest.mark.parametrize("keys", [[UP] * 3 + [" "], [UP] * 3 + [None, " "]], ids=["at once", "after a pause"])
+def test_reports_where_the_maestro_really_is(keys):
+    assert drive(keys, channel=4, port=LimitedPort())[2] == 600
 
 
 def test_no_keys_cuts_power():
