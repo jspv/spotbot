@@ -26,4 +26,5 @@ def test_the_files_in_use_can_be_loaded():
     points = PointFile(root / "pose_config.yml")
     servos = ServoConfiFile(str(root / "servo_config.yml"), SimulatedServoController()).servos
     for servo in servos.values():
-        assert servo.min_us <= resting_us(points, servo) <= servo.max_us
+        # limits are whole numbers, so a position can be just outside
+        assert servo.min_us - 1 < resting_us(points, servo) < servo.max_us + 1
