@@ -4,6 +4,8 @@ import time
 
 import pytest
 
+from textual.widgets import Static
+
 from spotbot.points import PointFile
 from spotbot.screens import calibrate
 from spotbot.screens.confirm import ConfirmScreen
@@ -326,3 +328,17 @@ async def test_only_the_worker_uses_the_serial_port(opened):
         await press(pilot, "space")
         await wait_for(pilot, lambda: us(opened, "A") == 0)
         assert users == {False}
+
+
+async def test_nothing_is_redrawn_while_nothing_changes(opened, monkeypatch):
+    """Redrawing everything ten times a second used all of the Pi's processor."""
+    async with opened.run_test(size=SIZE) as pilot:
+        await power_on(pilot)
+        await pilot.pause(0.5)
+        drawn, update = [], Static.update
+        monkeypatch.setattr(Static, "update", lambda self, *a, **k: (drawn.append(self.id), update(self, *a, **k)))
+        await pilot.pause(0.5)
+        assert drawn == []
+        await press(pilot, "right", "minus")
+        await wait_for(pilot, lambda: "1732.75" in cell(opened, "B"))
+        assert set(drawn) <= {"joint-B", "message"}

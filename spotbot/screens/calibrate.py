@@ -64,6 +64,7 @@ class CalibrateScreen(Screen):
         self.cursor = (0, 0)
         self._steps = list(STEPS)
         self._leaving = False
+        self._shown: dict[str, str] = {}
         self._worker_done = threading.Event()
 
     def compose(self) -> ComposeResult:
@@ -136,18 +137,25 @@ class CalibrateScreen(Screen):
                 return
         pose = POSES[session.pose]
         number = f"Pose {MEASURED_POSES.index(pose.key) + 1} of 4: " if pose.key in MEASURED_POSES else ""
-        self.query_one("#title", Static).update(f"Calibrate   {number}{pose.title:<20} {_PHASES[phase]}")
-        self.query_one("#instruction", Static).update(pose.instruction)
+        self._put("title", f"Calibrate   {number}{pose.title:<20} {_PHASES[phase]}")
+        self._put("instruction", pose.instruction, layout=True)
         for letter in JOINTS:
-            cell = self.query_one(f"#joint-{letter}", Static)
-            cell.update(Text(self._describe(letter), no_wrap=True))
+            cell = self._put(f"joint-{letter}", self._describe(letter))
             cell.set_class(letter == self._letter, "chosen")
             cell.set_class(self.live and letter in (session.changed.keys() | session.unset), "changed")
-        self.query_one("#message", Static).update(Text(self._message()))
+        self._put("message", self._message())
         mode = "off" if not self.live else "checking" if phase == "checking" else (
             "limit" if session.limit else "on")
-        self.query_one("#help", Static).update(_HELP[mode])
+        self._put("help", _HELP[mode])
         self.set_class(self.live, "powered")
+
+    def _put(self, name: str, text: str, layout: bool = False) -> Static:
+        """Show this text, if it isn't there already: redrawing is slow on the Pi."""
+        widget = self.query_one(f"#{name}", Static)
+        if self._shown.get(name) != text:
+            self._shown[name] = text
+            widget.update(Text(text), layout=layout)
+        return widget
 
     def _describe(self, letter: str) -> str:
         session = self.session
