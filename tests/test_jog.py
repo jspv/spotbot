@@ -32,9 +32,9 @@ def drive(keys, channel=5, port=None):
 
 def test_up_key_raises_the_leg_one_step_at_a_time():
     gpio, port, result = drive([UP, UP, " "])
-    assert port.targets == [(5, 1752.75), (5, 1757.75), (5, 1762.75), (5, 0)]
+    assert port.targets == [(5, 1707.75), (5, 1712.75), (5, 1717.75), (5, 0)]
     assert gpio.relay == [0, 1, 0]
-    assert result == 1762.75
+    assert result == 1717.75
 
 
 @pytest.mark.parametrize("channel, start", [(4, 560), (12, 564), (0, 1896), (8, 1908)])
@@ -63,7 +63,7 @@ def test_never_leaves_the_configured_limits(channel, key):
 def test_any_other_key_cuts_power(key):
     gpio, port, _ = drive([UP, key, UP, UP])
     assert gpio.relay == [0, 1, 0]
-    assert port.targets == [(5, 1752.75), (5, 1757.75), (5, 0)]
+    assert port.targets == [(5, 1707.75), (5, 1712.75), (5, 0)]
 
 
 class LimitedPort(Port):

@@ -60,7 +60,7 @@ propped up. No jumps or problems were reported. These results replace the joint 
 | Channel | Joint | A higher µs moves the leg |
 |---|---|---|
 | 4 | Front left knee | Open |
-| 5 | Front left upper leg | Up (inferred from channel 13) |
+| 5 | Front left upper leg | Up |
 | 6 | Front left shoulder | Down |
 | 0 | Front right knee | Closed |
 | 1 | Front right upper leg | Down |
@@ -69,7 +69,7 @@ propped up. No jumps or problems were reported. These results replace the joint 
 | 13 | Rear left upper leg | Up |
 | 14 | Rear left shoulder | Up |
 | 8 | Rear right knee | Closed |
-| 9 | Rear right upper leg | Down (inferred from channel 1) |
+| 9 | Rear right upper leg | Down |
 | 10 | Rear right shoulder | Down |
 
 - **The config's "top" and "bottom" names were swapped.** What it called top is the knee, and what it
@@ -85,4 +85,13 @@ propped up. No jumps or problems were reported. These results replace the joint 
 - **Front right knee:** fully folded at **1916**, set the same way. The maximum is now 1916 (was 1936).
 - **Rear right knee:** fully folded at **1928**, set the same way. The maximum is now 1928 (was 1936).
 - At their old positions, both right knees pressed tight against their stops when powered on.
+- **Upper legs level with the body,** set by eye with `tools/jog.py`. This is a reference pose, not a limit:
+
+  | Channel | Upper leg | Level | Recorded in 2022 |
+  |---|---|---|---|
+  | 5 | Front left | 1727.75 | 1772.75 |
+  | 1 | Front right | 828.75 | 843.75 |
+  | 13 | Rear left | 1736.75 | 1696.75 |
+  | 9 | Rear right | 855.75 | 890.75 |
+
 - Travel limits are still unverified. These tests only covered a small part of each range.

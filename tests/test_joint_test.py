@@ -92,7 +92,7 @@ def test_limits_match_the_servo_config():
 
 
 def wake_another_channel(port):
-    port.positions[9] = 6000
+    port.positions[16] = 6000     # no servo is connected there
 
 
 def go_silent(port):
@@ -147,7 +147,24 @@ def test_knees_open_and_close_together():
     assert gpio.relay == [0, 1, 0]
 
 
-def test_knees_move_at_the_same_slow_speed():
+def test_upper_legs_swing_down_and_back_together():
+    gpio, port = FakeGPIO(), Port()
+    joint_test.run_uppers(gpio, port, scale=0)
+    level = [(5, 1727.75), (1, 828.75), (13, 1736.75), (9, 855.75)]
+    down_10 = [(5, 1652.75), (1, 903.75), (13, 1661.75), (9, 930.75)]
+    down_20 = [(5, 1577.75), (1, 978.75), (13, 1586.75), (9, 1005.75)]
+    off = [(ch, 0) for ch in (5, 1, 13, 9)]
+    assert port.targets == level + down_10 + level + down_20 + level + off
+    assert gpio.relay == [0, 1, 0]
+
+
+GROUPS = pytest.mark.parametrize(
+    "run_group, group", [("run_knees", KNEES), ("run_uppers", {5, 1, 13, 9})], ids=["knees", "uppers"]
+)
+
+
+@GROUPS
+def test_groups_move_at_the_same_slow_speed(run_group, group):
     speeds = {}
 
     class SpeedPort(Port):
@@ -156,23 +173,24 @@ def test_knees_move_at_the_same_slow_speed():
             if data[2] == joint_test.SET_SPEED and data[4]:
                 speeds[data[3]] = data[4]
 
-    joint_test.run_knees(FakeGPIO(), SpeedPort(), scale=0)
-    assert speeds == {ch: 4 for ch in KNEES}
+    getattr(joint_test, run_group)(FakeGPIO(), SpeedPort(), scale=0)
+    assert speeds == {ch: 4 for ch in group}
 
 
+@GROUPS
 @pytest.mark.parametrize("after", [2, 7], ids=["while starting", "while moving"])
 @pytest.mark.parametrize(
     "fault",
     [wake_another_channel, go_silent, lambda port: os.kill(os.getpid(), signal.SIGTERM)],
     ids=["another channel wakes", "Maestro goes silent", "SIGTERM"],
 )
-def test_knees_cut_power_and_stop_every_servo_on_trouble(fault, after):
+def test_groups_cut_power_and_stop_every_servo_on_trouble(fault, after, run_group, group):
     gpio, port = FakeGPIO(), Port()
     port.fault, port.fault_after = fault, after
     with pytest.raises((SystemExit, RuntimeError)):
-        joint_test.run_knees(gpio, port, scale=0)
+        getattr(joint_test, run_group)(gpio, port, scale=0)
     assert gpio.relay == [0, 1, 0]
-    assert {ch for ch, us in port.targets[-4:] if us == 0} == KNEES
+    assert {ch for ch, us in port.targets[-4:] if us == 0} == group
 
 
 def test_refuses_a_step_outside_the_limits():

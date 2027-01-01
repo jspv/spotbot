@@ -1,6 +1,7 @@
 """Move ONE joint of the real robot by about 5 degrees, or 15 with "large".
 
 With "knees" instead of a channel, open and close all four knees together, by 15 then 30 degrees.
+With "uppers", swing all four upper legs down from level and back together, by 10 then 20.
 
 THIS SWITCHES ON SERVO POWER AND MOVES THE ROBOT. Only run it with someone beside the robot
 who has agreed to this move, the body propped up, and the legs folded in their lying-down pose.
@@ -16,14 +17,15 @@ import signal, subprocess, sys, time
 
 RELAY, WIGGLE, SPEED = 27, 36, 2          # speed 2 = 50 us per second
 MAX_MOVE = 240                            # largest step between positions, in us
-KNEES = (4, 0, 12, 8)
+KNEES, UPPERS = (4, 0, 12, 8), (5, 1, 13, 9)
 SET_TARGET, SET_SPEED, GET_POSITION, GET_ERRORS = 0x04, 0x07, 0x10, 0x21
 # channel: (starting position, config min, config max), all in us. Starts are the recorded down
-# pose, except the knees (4, 0, 12, 8): measured on 2026-12-31.
-JOINTS = {4: (540, 540, 1936), 5: (1772.75, 672, 1936), 6: (1269, 896, 1760),
-          0: (1916, 592, 1916), 1: (843.75, 672, 1936), 2: (1232.75, 896, 1760),
-          12: (544, 544, 1936), 13: (1696.75, 672, 1936), 14: (1168.25, 896, 1760),
-          8: (1928, 592, 1928), 9: (890.75, 672, 1936), 10: (1295.25, 896, 1760)}
+# pose for the shoulders (6, 2, 14, 10). On 2026-12-31 the knees were measured fully folded and
+# the upper legs (5, 1, 13, 9) level with the body.
+JOINTS = {4: (540, 540, 1936), 5: (1727.75, 672, 1936), 6: (1269, 896, 1760),
+          0: (1916, 592, 1916), 1: (828.75, 672, 1936), 2: (1232.75, 896, 1760),
+          12: (544, 544, 1936), 13: (1736.75, 672, 1936), 14: (1168.25, 896, 1760),
+          8: (1928, 592, 1928), 9: (855.75, 672, 1936), 10: (1295.25, 896, 1760)}
 
 def send(port, *cmd):
     port.write(bytes((0xAA, 0x0C) + cmd)); port.flush()
@@ -97,14 +99,20 @@ def run(GPIO, port, ch, pause=1.2, wiggle=WIGGLE, speed=SPEED):
     steps = [({ch: us}, pause) for us in (start, away(ch, wiggle)) * 2 + (start,)]
     play(GPIO, port, steps, speed, settle=pause / 2)
 
-def run_knees(GPIO, port, scale=1):
-    """Open all four knees together by about 15 degrees and close them, then 30."""
-    folded = {ch: JOINTS[ch][0] for ch in KNEES}
-    steps = [({ch: us}, 0.5 * scale) for ch, us in folded.items()]   # power up one at a time
-    for distance in (110, 220):
+def run_together(GPIO, port, channels, distances, scale):
+    """Move the channels away from their starting positions and back together, once per distance."""
+    home = {ch: JOINTS[ch][0] for ch in channels}
+    steps = [({ch: us}, 0.5 * scale) for ch, us in home.items()]     # power up one at a time
+    for distance in distances:
         hold = (distance / 100 + 0.4) * scale                        # speed 4 = 100 us per second
-        steps += [({ch: away(ch, distance) for ch in KNEES}, hold), (folded, hold)]
+        steps += [({ch: away(ch, distance) for ch in channels}, hold), (home, hold)]
     play(GPIO, port, steps, speed=4, settle=0.6 * scale)
+
+def run_knees(GPIO, port, scale=1):
+    run_together(GPIO, port, KNEES, (110, 220), scale)      # about 15 then 30 degrees
+
+def run_uppers(GPIO, port, scale=1):
+    run_together(GPIO, port, UPPERS, (75, 150), scale)      # about 10 then 20 degrees
 
 if __name__ == "__main__":
     what = sys.argv[1]
@@ -116,6 +124,8 @@ if __name__ == "__main__":
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if what == "knees":
         run_knees(GPIO, port)
+    elif what == "uppers":
+        run_uppers(GPIO, port)
     elif sys.argv[2:] == ["large"]:
         run(GPIO, port, int(what), pause=1.5, wiggle=110, speed=4)   # ~15 deg at 100 us per second
     else:
