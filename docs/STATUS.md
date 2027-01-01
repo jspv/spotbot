@@ -3,7 +3,7 @@
 Last updated 2027-01-01.
 
 Development stopped in 2023 and restarted in December 2026. The app now uses uv and current packages, with
-a rebuilt interface. **It is installed on the Pi, but hasn't moved the robot yet.**
+a rebuilt interface. **It is installed on the Pi, and has calibrated the robot.**
 
 ## Branches
 
@@ -14,7 +14,7 @@ a rebuilt interface. **It is installed on the Pi, but hasn't moved the robot yet
 | `feature/sim-and-servo-limits` | Builds on the snapshot: travel limits, simulator, tests and these docs |
 | `feature/app-update` | Builds on that: uv, current packages and the rebuilt interface |
 | `feature/calibration-screen` | Builds on that: the calibration screen. **The Pi runs this.** |
-| `feature/sit-stand` | Builds on that: leg geometry, leg-collision check, and the sit and stand script. **Works on the robot; the fuller sit and new way of standing up are not tried yet.** |
+| `feature/sit-stand` | Builds on that: leg geometry, leg-collision check, and the sit and stand script. **Works on the robot, on the floor, up to full speed.** |
 
 ## Working in the simulator
 
@@ -51,6 +51,8 @@ Since then, the robot has carried its own weight: see below.
   shin-folded limit of each upper leg. Space cut live servo power at once.
 
 - **First sit, stand and lie down,** with `tools/sit_stand.py`, propped up and then on the floor.
+- **The full sit, leaning forward to stand, and the higher stand,** on the floor at speed 5, the fastest. The
+  shared power supply coped.
 
 ## Checked on the Pi with servo power off, 2027-01-01
 
@@ -73,9 +75,8 @@ Since then, the robot has carried its own weight: see below.
 
 ## Next steps
 
-1. Try the fuller sit and new way of standing up in `tools/sit_stand.py` on the robot.
-2. Use the leg-collision check in the app.
-3. Then walking.
+1. Use the leg-collision check in the app.
+2. Then walking.
 
 ## To do: reprogram the Maestro
 
