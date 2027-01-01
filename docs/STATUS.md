@@ -30,9 +30,10 @@ Textual, its terminal interface library. It restarted in December 2026.
   their reference positions.
 - **Every joint has a reference position measured on the robot:** knees fully folded, upper legs level
   with the body, shoulders with the leg vertical. See [CALIBRATION-NOTES.md](CALIBRATION-NOTES.md).
+- **All 12 joints move together and in sync,** by about 10° and then 20°, using `tools/joint_test.py` with
+  `all`. No servo dropped out and the Pi didn't restart, although they share a power supply.
 
-Not tried yet: more than four servos powered at once, or any weight on the legs. The Pi shares the
-servos' power supply.
+Not tried yet: any weight on the legs, which will draw much more current.
 
 ## Known problems
 
@@ -68,7 +69,7 @@ Unfinished features:
    servo, not the config's home angles.
 2. Fix keyboard control and the startup hang, in the simulator.
 3. With someone at the robot, measure a second known angle for each joint, such as the knee at 90°, to
-   convert degrees to µs. Then power all 12 servos at once, holding still first, and check the voltage.
+   convert degrees to µs. Then try a slow stand-up motion with the body propped up.
 4. Finish angle mode, homing and saving, then start on poses and walking.
 
 ## To do: reprogram the Maestro
