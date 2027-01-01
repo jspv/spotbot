@@ -155,7 +155,7 @@ async def test_silent_maestro_cuts_power_while_running(app):
 async def test_unavailable_menu_items_do_nothing(app):
     async with app.run_test(size=SIZE) as pilot:
         await press(pilot, "full_stop")
-        for key in ("c", "l", "d", "a", "e"):
+        for key in ("l", "d", "a", "e"):
             await press(pilot, key)
             assert isinstance(app.screen, MenuScreen)
         await press(pilot, "escape")
@@ -166,7 +166,7 @@ async def test_menu_works_with_arrows_and_goes_back(app):
     async with app.run_test(size=SIZE) as pilot:
         await press(pilot, "full_stop", "i", "q")
         assert app.screen.title_text == "Main Menu"
-        await press(pilot, "enter")  # first available entry: change increment
+        await press(pilot, "down", "enter")  # second entry: change increment
         assert app.screen.title_text == "Servo Increment (µs)"
 
 

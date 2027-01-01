@@ -16,7 +16,7 @@ START_GAP = 0.5  # seconds between servos, so they don't all draw power at once
 
 MENUS = {
     "main": ("Main Menu", [
-        MenuItem("C", "Calibrate", None),
+        MenuItem("C", "Calibrate", "calibrate"),
         MenuItem("I", "Change increment µs", "menu us"),
         MenuItem("N", "Change increment ∠", "menu angle"),
         MenuItem("M", "Switch Mode µs/∠", "mode"),
@@ -102,6 +102,13 @@ class MainScreen(Screen):
 
     def _cut_on_silence(self):
         return _CutOnSilence(self)
+
+    @property
+    def live(self) -> bool:
+        return self.bank.powered
+
+    def on_screen_resume(self) -> None:
+        self._show_status()
 
     def cut_power(self) -> None:
         self.bank.power_off()
@@ -194,6 +201,8 @@ class MainScreen(Screen):
                 self.notify("Config saved")
             except OSError as error:
                 self.notify(f"Not saved: {error}", severity="error")
+        elif choice == "calibrate":
+            self.app.calibrate()
         elif choice and choice != "close":
             mode, value = choice.split()
             self.mode, self.increments[mode] = mode, float(value)

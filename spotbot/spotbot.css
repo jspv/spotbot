@@ -68,8 +68,59 @@ ConfirmScreen, MenuScreen {
 }
 
 MenuScreen OptionList {
-    width: 34;
+    width: auto;
+    min-width: 34;
     height: auto;
     max-height: 90%;
     border: round $primary;
+}
+
+CalibrateScreen #title {
+    text-style: bold;
+    padding: 0 1;
+    background: $primary;
+}
+
+CalibrateScreen.powered #title {
+    background: $error;
+}
+
+CalibrateScreen #instruction {
+    padding: 0 1;
+    margin-bottom: 1;
+}
+
+CalibrateScreen Horizontal {
+    height: 1;
+}
+
+CalibrateScreen Horizontal Static {
+    width: 21;
+}
+
+CalibrateScreen .leg {
+    width: 14;
+    padding-left: 1;
+}
+
+.joint.changed {
+    color: $warning;
+}
+
+.joint.chosen {
+    text-style: reverse;
+}
+
+CalibrateScreen #message {
+    height: 4;
+    margin-top: 1;
+    padding: 0 1;
+    border: round $primary;
+}
+
+CalibrateScreen #help {
+    dock: bottom;
+    height: 3;
+    padding: 0 1;
+    color: $text-muted;
 }

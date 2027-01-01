@@ -6,11 +6,14 @@ import importlib
 import signal
 import sys
 
+from textual import events
 from textual.app import App
+from textual.binding import Binding
 
 from . import file_utils
 from .bank import ServoBank
 from .points import PointFile
+from .screens.calibrate import CalibrateScreen
 from .screens.main import MainScreen
 from .simulation import SimulatedRelay, SimulatedServoController
 from .watchdog import release_command, start_watchdog
@@ -25,6 +28,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "-t", "--testservo", action="store_true",
         help="simulate the servo controller and relay; no serial port or GPIO is used",
     )
+    parser.add_argument("--calibrate", action="store_true", help="open the calibration screen")
     return parser.parse_args(argv)
 
 
@@ -32,6 +36,8 @@ class Spotbot(App):
     CSS_PATH = "spotbot.css"
     TITLE = "spotbot"
     ENABLE_COMMAND_PALETTE = False
+    # first in line for the key, so it works whatever pop-up is open
+    BINDINGS = [Binding("space", "cut_power", show=False, priority=True)]
 
     def __init__(self, argv: list[str] | None = None) -> None:
         args = parse_args(sys.argv[1:] if argv is None else argv)
@@ -51,6 +57,8 @@ class Spotbot(App):
         super().__init__()
         if args.testservo:
             self.sub_title = "TEST MODE, nothing will move"
+        self.open_calibration = args.calibrate
+        self._calibration: CalibrateScreen | None = None
         atexit.register(self.shut_down)
 
     def _make_relay(self, config: dict, simulate: bool):
@@ -86,12 +94,40 @@ class Spotbot(App):
         loop = asyncio.get_running_loop()
         for lost in (signal.SIGHUP, signal.SIGTERM):
             loop.add_signal_handler(lost, self._connection_lost)
+        if self.open_calibration:
+            self.calibrate()
+
+    def calibrate(self) -> None:
+        """Hand the servos over to the calibration screen, with their power off."""
+        self.bank.power_off()
+        self._calibration = CalibrateScreen(self.bank, self.servo_configfile)
+        self.push_screen(self._calibration)
+
+    async def on_event(self, event: events.Event) -> None:
+        if isinstance(event, events.Key) and event.key != "space":
+            if self._calibration in self.screen_stack and self._calibration.key_seen():
+                return
+        await super().on_event(event)
+
+    def _live_screens(self) -> list:
+        return [screen for screen in self.screen_stack if getattr(screen, "live", False)]
+
+    def check_action(self, action: str, parameters) -> bool | None:
+        if action == "cut_power":
+            return bool(self._live_screens())
+        return super().check_action(action, parameters)
+
+    def action_cut_power(self) -> None:
+        for screen in self._live_screens():
+            screen.cut_power()
 
     def _connection_lost(self) -> None:
         self.shut_down()
         self.exit(return_code=1)
 
     def shut_down(self) -> None:
+        if self._calibration:
+            self._calibration.cut_power("The app closed")
         self.bank.power_off()
         self.relay.close()
 

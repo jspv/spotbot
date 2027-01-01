@@ -96,6 +96,11 @@ class CalibrationSession:
         return "cut" if self._cut.is_set() else self._phase
 
     @property
+    def stopped(self) -> bool:
+        """Has every servo been told to stop?"""
+        return self._stopped
+
+    @property
     def powered(self) -> bool:
         return self.bank.powered
 
@@ -122,6 +127,7 @@ class CalibrationSession:
             self.cut_reason = None
             self._starting = list(START_ORDER)
             self._phase = "starting"
+            self._stopped = False
             self._cut.clear()
 
     def key_pressed(self, now: float) -> None:
@@ -153,7 +159,7 @@ class CalibrationSession:
                 return "That is as far as this check goes"
             return (new in ABSOLUTE_US and refit_advice(JOINTS[letter], wanted)) or (
                 f"{letter} is as far from its saved position as it may go. "
-                "If it was repaired, mark it with r and start again."
+                "If it was repaired, mark it with r."
             )
 
     def discard(self) -> None:
