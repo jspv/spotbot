@@ -14,7 +14,7 @@ a rebuilt interface. **It is installed on the Pi, but hasn't moved the robot yet
 | `feature/sim-and-servo-limits` | Builds on the snapshot: travel limits, simulator, tests and these docs |
 | `feature/app-update` | Builds on that: uv, current packages and the rebuilt interface |
 | `feature/calibration-screen` | Builds on that: the calibration screen. **The Pi runs this.** |
-| `feature/sit-stand` | Builds on that: leg geometry, leg-collision check, and the sit and stand script. **Simulator only so far.** |
+| `feature/sit-stand` | Builds on that: leg geometry, leg-collision check, and the sit and stand script. **Works on the robot; the fuller sit and new way of standing up are not tried yet.** |
 
 ## Working in the simulator
 
@@ -43,12 +43,14 @@ a rebuilt interface. **It is installed on the Pi, but hasn't moved the robot yet
 - **All 12 joints move together and in sync,** by about 10° and then 20°, using `tools/joint_test.py` with
   `all`. No servo dropped out and the Pi didn't restart, although they share a power supply.
 
-Not tried yet: any weight on the legs, which will draw much more current.
+Since then, the robot has carried its own weight: see below.
 
 ## Checked on the robot, 2027-01-01
 
 - **First full calibration, done on the calibration screen:** all 12 joints in all four poses, and the
   shin-folded limit of each upper leg. Space cut live servo power at once.
+
+- **First sit, stand and lie down,** with `tools/sit_stand.py`, propped up and then on the floor.
 
 ## Checked on the Pi with servo power off, 2027-01-01
 
@@ -71,7 +73,7 @@ Not tried yet: any weight on the legs, which will draw much more current.
 
 ## Next steps
 
-1. Try `tools/sit_stand.py` on the robot: propped up first, then on the floor.
+1. Try the fuller sit and new way of standing up in `tools/sit_stand.py` on the robot.
 2. Use the leg-collision check in the app.
 3. Then walking.
 

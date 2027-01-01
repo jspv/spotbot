@@ -1,6 +1,7 @@
 """Sitting and standing, run against the simulated Maestro with a pretend clock."""
 import math
 import shutil
+from itertools import pairwise
 from pathlib import Path as File
 
 import pytest
@@ -11,7 +12,17 @@ from spotbot.calibration.poses import targets
 from spotbot.calibration.session import IDLE_LIMIT, NotNow
 from spotbot.file_utils import ServoConfiFile
 from spotbot.geometry import HIPS, leg_points, to_degrees
-from spotbot.motion import BODIES, CROUCH, FOOT_X, NEXT, US_PER_SECOND, Body, BodySession, Glide, Path, plan
+from spotbot.motion import (
+    BODIES,
+    FOOT_X,
+    NEXT,
+    US_PER_SECOND,
+    Body,
+    BodySession,
+    Glide,
+    Path,
+    plan,
+)
 from spotbot.points import PointFile
 from spotbot.simulation import SimulatedRelay, SimulatedServoController
 
@@ -83,19 +94,42 @@ def world_feet(body, positions, points):
     return feet
 
 
-@pytest.mark.parametrize("start, end", [(CROUCH, BODIES["sit"]), (BODIES["sit"], BODIES["stand"]), (BODIES["stand"], CROUCH)])
+@pytest.mark.parametrize("start, end", MOVES)
 def test_feet_stay_planted(points, start, end):
-    glide = Glide(start, end, points)
-    for i in range(21):
-        for leg, foot in world_feet(glide.body(i / 20), glide.at(i / 20), points).items():
-            assert foot == pytest.approx((FOOT_X + (HIPS if leg.startswith("front") else 0), 0), abs=0.01)
+    glides = [part for part in Path(start, end, points).parts if isinstance(part, Glide)]
+    assert glides
+    for glide in glides:
+        for i in range(21):
+            for leg, foot in world_feet(glide.body(i / 20), glide.at(i / 20), points).items():
+                assert foot == pytest.approx((FOOT_X + (HIPS if leg.startswith("front") else 0), 0), abs=0.01)
 
 
-def test_sit_is_front_up_with_rear_legs_folded(points):
+def test_sit_has_straight_front_legs_and_folded_rear_ones(points):
     sit = BODIES["sit"].positions(points)
-    assert BODIES["sit"].pitch == 25
-    assert to_degrees("D", sit["D"], points) < 35
-    assert to_degrees("A", sit["A"], points) > 75
+    for knee in "AG":
+        assert to_degrees(knee, sit[knee], points) > 160
+    for knee in "DJ":
+        assert to_degrees(knee, sit[knee], points) < 45
+
+
+def front_share(body):
+    """How much of the weight is on the front legs, if it's midway between the hips."""
+    return (math.cos(math.radians(body.pitch)) * HIPS / 2 - body.back - FOOT_X) / HIPS
+
+
+def front_height(body):
+    return body.height + HIPS * math.sin(math.radians(body.pitch))
+
+
+def test_gets_up_from_a_sit_by_leaning_forward_then_raising_the_rear_first(points):
+    lean, rise = Path("sit", "stand", points).parts
+    assert front_height(lean.body(1)) < front_height(lean.body(0)) / 2
+    assert lean.body(1).height - lean.body(0).height < 20  # the rear waits
+    assert front_share(lean.body(0)) < 0.25 and front_share(lean.body(1)) > 0.5
+    half = rise.body(0.5)
+    assert all(front_share(rise.body(i / 20)) > 0.5 for i in range(16))
+    assert half.height - lean.body(1).height > 50 > 2 * (front_height(half) - front_height(lean.body(1)))
+    assert rise.body(1) == BODIES["stand"]
 
 
 @pytest.mark.parametrize("start, end", MOVES)
@@ -105,7 +139,7 @@ def test_path_ends_and_speed(points, start, end):
         wanted = targets("resting", points) if place == "resting" else BODIES[place].positions(points)
         assert positions == pytest.approx(wanted)
     steps = [path.at(i * 0.05) for i in range(int(path.seconds / 0.05) + 2)]
-    fastest = max(abs(b[k] - a[k]) / 0.05 for a, b in zip(steps, steps[1:]) for k in a)
+    fastest = max(abs(b[k] - a[k]) / 0.05 for a, b in pairwise(steps) for k in a)
     assert fastest <= US_PER_SECOND * 1.01
 
 
@@ -199,7 +233,7 @@ def test_finish_lies_down_before_cutting(rig, place, moving):
         rig.go(place)
     rig.session.finish()
     last = {}
-    rig.run(25, lambda: rig.bank.relay.active and last.update(rig.positions()))
+    rig.run(40, lambda: rig.bank.relay.active and last.update(rig.positions()))
     assert rig.session.cut_reason == "Finished"
     assert last == pytest.approx(targets("resting", rig.bank.points), abs=3)
 
@@ -219,7 +253,7 @@ def test_lies_down_when_left_alone(rig):
     assert rig.session.heading is None and rig.bank.relay.active
     rig.run(3)
     assert rig.session.heading == "resting" and rig.bank.relay.active
-    rig.run(10)
+    rig.run(15)
     assert rig.session.cut_reason == "Finished"
 
 

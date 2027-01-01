@@ -1,6 +1,7 @@
 """Sit, stand and lie down, by moving the body over feet that stay where they are."""
 import math
 from dataclasses import dataclass
+from itertools import pairwise
 
 from .calibration.joints import JOINTS
 from .calibration.poses import interpolate, targets
@@ -64,18 +65,28 @@ class Body:
 RESTING = "resting"
 CROUCH = Body(50)  # feet just taking the weight
 # Where the body goes, in order. Every other position comes from these.
-BODIES = {"sit": Body(77, pitch=25, back=25), "stand": Body(170)}
+# Sitting, the front legs are as straight as they go with the feet planted and the rear upper legs level.
+BODIES = {"sit": Body(98, pitch=34, back=36), "stand": Body(190)}
+# Getting up from a sit: first the front drops and the body slides forward, to take the weight off the
+# rear legs. Then it heads for RISE, rear high and front low, but bends away to end up standing.
+LEAN = Body(111, pitch=-2, back=-25)
+RISE = Body(190, pitch=-30, back=-70)
 NEXT = {RESTING: "sit", "sit": "stand", "stand": RESTING}
 
 
 class Glide:
-    """The body moves from one place to another."""
+    """The body moves from one place to another, straight there or curving towards a third."""
 
-    def __init__(self, start: Body, end: Body, points: PointFile) -> None:
-        self.start, self.end, self.points = start, end, points
+    def __init__(self, start: Body, end: Body, points: PointFile, towards: Body | None = None) -> None:
+        self.start, self.end, self.points, self.towards = start, end, points, towards
 
     def body(self, fraction: float) -> Body:
-        return Body(*(a + (b - a) * fraction for a, b in zip(vars(self.start).values(), vars(self.end).values())))
+        def between(a: Body, b: Body) -> Body:
+            return Body(*(x + (y - x) * fraction for x, y in zip(vars(a).values(), vars(b).values())))
+
+        if self.towards is None:
+            return between(self.start, self.end)
+        return between(between(self.start, self.towards), between(self.towards, self.end))
 
     def at(self, fraction: float) -> dict[str, float]:
         return self.body(fraction).positions(self.points)
@@ -104,13 +115,16 @@ class Path:
         self.parts = []
         if start == RESTING:
             self.parts.append(Blend(resting, crouch))
-        self.parts.append(Glide(BODIES.get(start, CROUCH), BODIES.get(end, CROUCH), points))
+        if (start, end) == ("sit", "stand"):
+            self.parts += [Glide(BODIES["sit"], LEAN, points), Glide(LEAN, BODIES["stand"], points, RISE)]
+        else:
+            self.parts.append(Glide(BODIES.get(start, CROUCH), BODIES.get(end, CROUCH), points))
         if end == RESTING:
             self.parts.append(Blend(crouch, resting))
         self._samples = [[part.at(ease(i / SAMPLES)) for i in range(SAMPLES + 1)] for part in self.parts]
         # slow enough that the fastest joint, at its fastest, keeps to the speed
         self._seconds = [
-            max(abs(b[k] - a[k]) for a, b in zip(samples, samples[1:]) for k in a) * SAMPLES / US_PER_SECOND
+            max(abs(b[k] - a[k]) for a, b in pairwise(samples) for k in a) * SAMPLES / US_PER_SECOND
             for samples in self._samples
         ]
 

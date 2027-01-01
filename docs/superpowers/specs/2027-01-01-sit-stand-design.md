@@ -32,3 +32,10 @@ Legs are treated as 20 mm thick either side, an estimate. Weight is assumed to b
 - A delay in the program pauses the movement; it never makes the robot catch up.
 - It refuses to start with an unmeasured or repaired joint.
 - Order of first runs: simulator, propped up with the legs free, then on the floor with hands ready.
+
+## Changes after the first run on the robot, 2027-01-01
+It worked propped up and on the floor. The owner asked for:
+- **A full sit:** front legs as straight as they go with the feet planted (knees at 161°), body pitched 34°.
+- **Standing up by shifting the weight first:** the front drops and the body slides forward, then the rear
+  legs lift, then the front.
+- **A slightly higher stand:** 190 mm from foot axis to hip, up from 170 mm.
