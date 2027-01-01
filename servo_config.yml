@@ -120,7 +120,7 @@ J:
   channel: 8
   description: Rear-RIGHT-Knee
   designation: S0
-  max_us: 1936
+  max_us: 1928
   min_us: 592
   max_deg: 180.0
   min_deg: 0.0

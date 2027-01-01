@@ -10,9 +10,11 @@ So does 30 seconds without a key, losing the connection, or reaching the 3 minut
 """
 import contextlib, os, select, signal, subprocess, sys, termios, time, tty
 
-from joint_test import (GET_ERRORS, JOINTS, RELAY, SET_SPEED, SET_TARGET, SPEED, active, ask, put, stop)
+from joint_test import (GET_ERRORS, JOINTS, RELAY, SET_SPEED, SET_TARGET, SPEED, active, ask, away,
+                        put, stop)
 
 UP, DOWN, STEP = "up", "down", 5
+BACKOFF = 20                              # start about 3 degrees open, never pressed against a stop
 IDLE_LIMIT, SESSION_LIMIT = 30, 180       # seconds
 # Which way the pulse changes to raise the leg, as seen on the robot (5 and 9 are inferred)
 RAISE = {4: -1, 5: 1, 6: -1, 0: 1, 1: -1, 2: 1, 12: -1, 13: 1, 14: 1, 8: 1, 9: -1, 10: -1}
@@ -36,7 +38,8 @@ def keyboard(fd):
 
 def jog(GPIO, port, ch, get_key, settle=0.6, idle_limit=IDLE_LIMIT):
     """Follow the arrow keys until another key, silence or trouble. Returns the last position."""
-    us, low, high = JOINTS[ch]
+    low, high = JOINTS[ch][1:]
+    us = away(ch, BACKOFF)
     for s in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT, signal.SIGALRM):
         signal.signal(s, stop)
     if active(port):
@@ -75,8 +78,8 @@ def jog(GPIO, port, ch, get_key, settle=0.6, idle_limit=IDLE_LIMIT):
 
 if __name__ == "__main__":
     channel = int(sys.argv[1])
-    start, low, high = JOINTS[channel]
-    print(f"Channel {channel}: starts at {start} us, limits {low} to {high}.")
+    low, high = JOINTS[channel][1:]
+    print(f"Channel {channel}: starts at {away(channel, BACKOFF)} us, limits {low} to {high}.")
     print("Up/down arrows move the leg. ANY OTHER KEY CUTS SERVO POWER.")
     if input("Hands clear? Press Enter to switch servo power on, or type n to cancel: ").strip():
         sys.exit("Cancelled. Nothing moved.")

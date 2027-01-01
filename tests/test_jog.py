@@ -32,17 +32,22 @@ def drive(keys, channel=5, port=None):
 
 def test_up_key_raises_the_leg_one_step_at_a_time():
     gpio, port, result = drive([UP, UP, " "])
-    assert port.targets == [(5, 1772.75), (5, 1777.75), (5, 1782.75), (5, 0)]
+    assert port.targets == [(5, 1752.75), (5, 1757.75), (5, 1762.75), (5, 0)]
     assert gpio.relay == [0, 1, 0]
-    assert result == 1782.75
+    assert result == 1762.75
+
+
+@pytest.mark.parametrize("channel, start", [(4, 560), (12, 555), (0, 1896), (8, 1908)])
+def test_knees_start_slightly_open_so_they_never_power_on_pressed_shut(channel, start):
+    assert drive([" "], channel)[1].targets == [(channel, start), (channel, 0)]
 
 
 def test_down_key_opens_the_knee():
-    assert drive([DOWN, " "], channel=4)[2] == 545
+    assert drive([DOWN, " "], channel=4)[2] == 565
 
 
 def test_up_raises_the_leg_on_the_mirrored_side():
-    assert drive([UP, " "], channel=8)[2] == 1936   # 1933.75 + 5, held at its limit
+    assert drive([UP, " "], channel=8)[2] == 1913
 
 
 @pytest.mark.parametrize("channel", sorted(jog.JOINTS))
@@ -58,7 +63,7 @@ def test_never_leaves_the_configured_limits(channel, key):
 def test_any_other_key_cuts_power(key):
     gpio, port, _ = drive([UP, key, UP, UP])
     assert gpio.relay == [0, 1, 0]
-    assert port.targets == [(5, 1772.75), (5, 1777.75), (5, 0)]
+    assert port.targets == [(5, 1752.75), (5, 1757.75), (5, 0)]
 
 
 def test_no_keys_cuts_power():

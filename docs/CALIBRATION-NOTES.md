@@ -82,4 +82,6 @@ propped up. No jumps or problems were reported. These results replace the joint 
   about 14° short, and so was the old minimum of 592, by about 7°. The minimum is now 540.
 - **Rear left knee:** fully folded at **535**, set the same way. The minimum is now 535 (was 592).
 - **Front right knee:** fully folded at **1916**, set the same way. The maximum is now 1916 (was 1936).
+- **Rear right knee:** fully folded at **1928**, set the same way. The maximum is now 1928 (was 1936).
+- At their old positions, both right knees pressed tight against their stops when powered on.
 - Travel limits are still unverified. These tests only covered a small part of each range.
