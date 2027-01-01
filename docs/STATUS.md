@@ -24,7 +24,8 @@ Textual, its terminal interface library. It restarted in December 2026.
 - The Maestro answers over serial, with no errors and every channel off at startup.
 - The relay works, and is wired so that servo power is off unless the Pi turns it on.
 - All 12 servos move, one at a time, using `tools/joint_test.py`. The joint names are now correct.
-- All four knees move together, with the body propped up and no weight on the legs.
+- All four knees move together and in sync, from folded positions measured on the robot. The body was
+  propped up, with no weight on the legs.
 
 ## Known problems
 
@@ -61,6 +62,20 @@ Unfinished features:
 3. With someone at the robot, work through the checks in
    [CALIBRATION-NOTES.md](CALIBRATION-NOTES.md), one servo at a time.
 4. Finish angle mode, homing and saving, then start on poses and walking.
+
+## To do: reprogram the Maestro
+
+Each Maestro channel can store its own minimum and maximum, which override anything this app sends.
+**Channel 12 (rear left knee) stops at 544 µs.** It was sent 535 and wouldn't go lower.
+
+1. Connect the Maestro to a Windows or Linux computer by USB, **with servo power off**, and open
+   Pololu's Maestro Control Center.
+2. Save a copy of its current settings to a file first.
+3. Write down the stored minimum, maximum and startup behaviour of all 12 channels, since others may
+   have limits like this too. Startup should be "off" for every channel.
+4. Lower channel 12's minimum, to about 500.
+5. Find that knee's folded position again with `tools/jog.py`, then update `servo_config.yml`,
+   `tools/joint_test.py` and the calibration notes.
 
 ## Cleanup
 
