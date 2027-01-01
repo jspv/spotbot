@@ -90,4 +90,5 @@ The driver keeps every position within `min_us` and `max_us`. A position of 0 me
 | `spotbot/GPIO.py` | The real relay |
 | `spotbot/file_utils.py` | Loads, checks and saves the config files |
 | `tools/joint_test.py` | Moves one joint **of the real robot** slightly, with safety checks |
+| `tools/jog.py` | Moves one joint **of the real robot** with the arrow keys, to find a position by eye |
 | `tests/` | Automated tests |

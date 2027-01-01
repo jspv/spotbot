@@ -24,21 +24,21 @@ def press(keys):
     return lambda timeout: next(keys, None)
 
 
-def drive(keys, channel=4, port=None):
+def drive(keys, channel=5, port=None):
     gpio, port = FakeGPIO(), port or Port()
     result = jog.jog(gpio, port, channel, press(keys), settle=0, idle_limit=0)
     return gpio, port, result
 
 
-def test_up_key_folds_the_knee_one_step_at_a_time():
+def test_up_key_raises_the_leg_one_step_at_a_time():
     gpio, port, result = drive([UP, UP, " "])
-    assert port.targets == [(4, 640), (4, 635), (4, 630), (4, 0)]
+    assert port.targets == [(5, 1772.75), (5, 1777.75), (5, 1782.75), (5, 0)]
     assert gpio.relay == [0, 1, 0]
-    assert result == 630
+    assert result == 1782.75
 
 
 def test_down_key_opens_the_knee():
-    assert drive([DOWN, " "])[2] == 645
+    assert drive([DOWN, " "], channel=4)[2] == 545
 
 
 def test_up_raises_the_leg_on_the_mirrored_side():
@@ -58,13 +58,13 @@ def test_never_leaves_the_configured_limits(channel, key):
 def test_any_other_key_cuts_power(key):
     gpio, port, _ = drive([UP, key, UP, UP])
     assert gpio.relay == [0, 1, 0]
-    assert port.targets == [(4, 640), (4, 635), (4, 0)]
+    assert port.targets == [(5, 1772.75), (5, 1777.75), (5, 0)]
 
 
 def test_no_keys_cuts_power():
     gpio, port, _ = drive([UP])
     assert gpio.relay == [0, 1, 0]
-    assert port.targets[-1] == (4, 0)
+    assert port.targets[-1] == (5, 0)
 
 
 @pytest.mark.parametrize(

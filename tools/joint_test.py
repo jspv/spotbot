@@ -1,7 +1,6 @@
 """Move ONE joint of the real robot by about 5 degrees, or 15 with "large".
 
 With "knees" instead of a channel, open and close all four knees together, by 15 then 30 degrees.
-With "fold", close the front-left knee from 640 to 600 us in steps, to find its folded position.
 
 THIS SWITCHES ON SERVO POWER AND MOVES THE ROBOT. Only run it with someone beside the robot
 who has agreed to this move, the body propped up, and the legs folded in their lying-down pose.
@@ -20,8 +19,8 @@ MAX_MOVE = 240                            # largest step between positions, in u
 KNEES = (4, 0, 12, 8)
 SET_TARGET, SET_SPEED, GET_POSITION, GET_ERRORS = 0x04, 0x07, 0x10, 0x21
 # channel: (starting position, config min, config max), all in us. Starts are the recorded down
-# pose, except 12: that was recorded at 560, below its limit.
-JOINTS = {4: (640, 540, 1936), 5: (1772.75, 672, 1936), 6: (1269, 896, 1760),
+# pose, except 4: measured on 2026-12-31, and 12: recorded at 560, below its limit.
+JOINTS = {4: (540, 540, 1936), 5: (1772.75, 672, 1936), 6: (1269, 896, 1760),
           0: (1936, 592, 1936), 1: (843.75, 672, 1936), 2: (1232.75, 896, 1760),
           12: (600, 592, 1936), 13: (1696.75, 672, 1936), 14: (1168.25, 896, 1760),
           8: (1933.75, 592, 1936), 9: (890.75, 672, 1936), 10: (1295.25, 896, 1760)}
@@ -107,11 +106,6 @@ def run_knees(GPIO, port, scale=1):
         steps += [({ch: away(ch, distance) for ch in KNEES}, hold), (folded, hold)]
     play(GPIO, port, steps, speed=4, settle=0.6 * scale)
 
-def run_fold(GPIO, port, scale=1):
-    """Fold the front-left knee past its recorded position in small steps, pausing at each."""
-    steps = [({4: us}, 2 * scale) for us in (640, 630, 620, 610, 600)]
-    play(GPIO, port, steps, speed=SPEED, settle=0.6 * scale)
-
 if __name__ == "__main__":
     what = sys.argv[1]
     import RPi.GPIO as GPIO, serial
@@ -122,8 +116,6 @@ if __name__ == "__main__":
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if what == "knees":
         run_knees(GPIO, port)
-    elif what == "fold":
-        run_fold(GPIO, port)
     elif sys.argv[2:] == ["large"]:
         run(GPIO, port, int(what), pause=1.5, wiggle=110, speed=4)   # ~15 deg at 100 us per second
     else:

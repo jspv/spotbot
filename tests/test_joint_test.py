@@ -69,7 +69,7 @@ def restore_signals():
 def test_sends_exactly_the_expected_moves():
     gpio, port = FakeGPIO(), Port()
     joint_test.run(gpio, port, 4, pause=0)
-    assert port.targets == [(4, us) for us in (640, 676, 640, 676, 640, 0)]
+    assert port.targets == [(4, us) for us in (540, 576, 540, 576, 540, 0)]
     assert gpio.relay == [0, 1, 0]
 
 
@@ -139,9 +139,9 @@ KNEES = {4, 0, 12, 8}
 def test_knees_open_and_close_together():
     gpio, port = FakeGPIO(), Port()
     joint_test.run_knees(gpio, port, scale=0)
-    folded = [(4, 640), (0, 1936), (12, 600), (8, 1933.75)]
-    open_15 = [(4, 750), (0, 1826), (12, 710), (8, 1823.75)]
-    open_30 = [(4, 860), (0, 1716), (12, 820), (8, 1713.75)]
+    folded = [(4, 540), (0, 1936), (12, 600), (8, 1933.75)]
+    open_15 = [(4, 650), (0, 1826), (12, 710), (8, 1823.75)]
+    open_30 = [(4, 760), (0, 1716), (12, 820), (8, 1713.75)]
     off = [(ch, 0) for ch in (4, 0, 12, 8)]
     assert port.targets == folded + open_15 + folded + open_30 + folded + off
     assert gpio.relay == [0, 1, 0]
@@ -200,19 +200,3 @@ def test_slow_safety_checks_do_not_make_the_run_longer():
     started = time.monotonic()
     joint_test.play(FakeGPIO(), SlowPort(), [({4: us}, 0.2) for us in (640, 676) * 3], speed=4)
     assert time.monotonic() - started < 6 * 0.2 + 0.35
-
-
-def test_fold_closes_the_front_left_knee_in_small_steps():
-    gpio, port = FakeGPIO(), Port()
-    joint_test.run_fold(gpio, port, scale=0)
-    assert port.targets == [(4, us) for us in (640, 630, 620, 610, 600, 0)]
-    assert gpio.relay == [0, 1, 0]
-
-
-@pytest.mark.parametrize("fault", [wake_another_channel, go_silent])
-def test_fold_cuts_power_on_trouble(fault):
-    gpio, port = FakeGPIO(), Port(fault)
-    with pytest.raises((SystemExit, RuntimeError)):
-        joint_test.run_fold(gpio, port, scale=0)
-    assert gpio.relay == [0, 1, 0]
-    assert port.targets[-1] == (4, 0)
