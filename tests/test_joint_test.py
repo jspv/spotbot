@@ -170,10 +170,33 @@ def test_shoulders_swing_outwards_and_back_together():
     assert gpio.relay == [0, 1, 0]
 
 
+def test_all_twelve_joints_move_together():
+    gpio, port = FakeGPIO(), Port()
+    joint_test.run_all(gpio, port, scale=0)
+    order = (6, 2, 14, 10, 5, 1, 13, 9, 4, 0, 12, 8)
+    home = [(ch, joint_test.JOINTS[ch][0]) for ch in order]
+    # outwards, down and open: the signs seen on the robot
+    signs = dict(zip(order, (-1, 1, 1, -1, -1, 1, -1, 1, 1, -1, 1, -1)))
+    out_10 = [(ch, us + 75 * signs[ch]) for ch, us in home]
+    out_20 = [(ch, us + 150 * signs[ch]) for ch, us in home]
+    off = [(ch, 0) for ch in order]
+    assert port.targets == home + home + out_10 + home + out_20 + home + off
+    assert gpio.relay == [0, 1, 0]
+
+
+def test_cuts_power_if_a_servo_switches_itself_off():
+    """A dip in the supply can reset the Maestro, which then forgets its servos."""
+    gpio, port = FakeGPIO(), Port(lambda port: port.positions.__setitem__(4, 0))
+    with pytest.raises(SystemExit, match="CUT"):
+        joint_test.run_knees(gpio, port, scale=0)
+    assert gpio.relay == [0, 1, 0]
+
+
 GROUPS = pytest.mark.parametrize(
     "run_group, group",
-    [("run_knees", KNEES), ("run_uppers", {5, 1, 13, 9}), ("run_shoulders", {6, 2, 14, 10})],
-    ids=["knees", "uppers", "shoulders"],
+    [("run_knees", KNEES), ("run_uppers", {5, 1, 13, 9}), ("run_shoulders", {6, 2, 14, 10}),
+     ("run_all", set(joint_test.JOINTS))],
+    ids=["knees", "uppers", "shoulders", "all"],
 )
 
 
@@ -204,7 +227,7 @@ def test_groups_cut_power_and_stop_every_servo_on_trouble(fault, after, run_grou
     with pytest.raises((SystemExit, RuntimeError)):
         getattr(joint_test, run_group)(gpio, port, scale=0)
     assert gpio.relay == [0, 1, 0]
-    assert {ch for ch, us in port.targets[-4:] if us == 0} == group
+    assert {ch for ch, us in port.targets[-len(group):] if us == 0} == group
 
 
 def test_refuses_a_step_outside_the_limits():

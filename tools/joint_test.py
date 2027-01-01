@@ -3,6 +3,7 @@
 With "knees" instead of a channel, open and close all four knees together, by 15 then 30 degrees.
 With "uppers", swing all four upper legs down from level and back together, by 10 then 20.
 With "shoulders", swing all four legs outwards from vertical and back together, by 10 then 20.
+With "all", do all twelve joints at once. This needs "timeout -s TERM 25" in the command below.
 
 THIS SWITCHES ON SERVO POWER AND MOVES THE ROBOT. Only run it with someone beside the robot
 who has agreed to this move, the body propped up, and the legs folded in their lying-down pose.
@@ -14,7 +15,7 @@ From the repo on the Mac, for channel 4:
 
 Servo power goes off when it finishes, hits an error, is interrupted or runs too long.
 """
-import signal, subprocess, sys, time
+import os, signal, subprocess, sys, time
 
 RELAY, WIGGLE, SPEED = 27, 36, 2          # speed 2 = 50 us per second
 MAX_MOVE = 240                            # largest step between positions, in us
@@ -49,7 +50,7 @@ def stop(signum, frame):
 
 def play(GPIO, port, steps, speed, settle=0):
     """Send each step's targets together: steps are ({channel: us}, seconds to hold)."""
-    at = {}
+    at, started = {}, set()
     for targets, _ in steps:
         for ch, us in targets.items():
             low, high = JOINTS[ch][1:]
@@ -64,7 +65,7 @@ def play(GPIO, port, steps, speed, settle=0):
         raise SystemExit("REFUSED: a channel is already active")
     GPIO.setwarnings(False); GPIO.setmode(GPIO.BCM)
     GPIO.setup(RELAY, GPIO.OUT, initial=GPIO.LOW)
-    signal.alarm(int(settle + sum(hold for _, hold in steps)) + 4)
+    signal.alarm(int(settle + sum(hold for _, hold in steps)) + 6)
     try:
         for ch in at:
             put(port, SET_SPEED, ch, speed)
@@ -73,10 +74,14 @@ def play(GPIO, port, steps, speed, settle=0):
         for targets, hold in steps:
             for ch, us in targets.items():
                 put(port, SET_TARGET, ch, round(us * 4))
+            started |= set(targets)
             # check while the joints move: on the robot this takes about 0.5 s
             arrived = time.monotonic() + hold
-            if active(port) - set(at):
+            on = active(port)
+            if on - set(at):
                 raise SystemExit("CUT: another channel became active")
+            if started - on:
+                raise SystemExit(f"CUT: channels {sorted(started - on)} switched off. Power dip?")
             time.sleep(max(0, arrived - time.monotonic()))
             print({ch: ask(port, GET_POSITION, ch) / 4 for ch in targets}, flush=True)
     finally:
@@ -103,10 +108,12 @@ def run(GPIO, port, ch, pause=1.2, wiggle=WIGGLE, speed=SPEED):
 def outwards(ch, distance):
     return JOINTS[ch][0] + SHOULDERS[ch] * distance
 
-def run_together(GPIO, port, channels, distances, scale, move=away):
+def run_together(GPIO, port, channels, distances, scale, move=away, rest=0):
     """Move the channels away from their starting positions and back together, once per distance."""
     home = {ch: JOINTS[ch][0] for ch in channels}
     steps = [({ch: us}, 0.5 * scale) for ch, us in home.items()]     # power up one at a time
+    if rest:
+        steps.append((home, rest * scale))                           # everything on, holding still
     for distance in distances:
         hold = (distance / 100 + 0.4) * scale                        # speed 4 = 100 us per second
         steps += [({ch: move(ch, distance) for ch in channels}, hold), (home, hold)]
@@ -121,13 +128,18 @@ def run_uppers(GPIO, port, scale=1):
 def run_shoulders(GPIO, port, scale=1):
     run_together(GPIO, port, SHOULDERS, (75, 150), scale, move=outwards)
 
+def run_all(GPIO, port, scale=1):
+    """All twelve: shoulders out, upper legs down and knees open, by the same amount together."""
+    run_together(GPIO, port, (*SHOULDERS, *UPPERS, *KNEES), (75, 150), scale, rest=1.5,
+                 move=lambda ch, d: (outwards if ch in SHOULDERS else away)(ch, d))
+
 if __name__ == "__main__":
     what = sys.argv[1]
     import RPi.GPIO as GPIO, serial
     port = serial.Serial("/dev/ttyS0", 115200, timeout=0.5, write_timeout=1, exclusive=True)
     port.reset_input_buffer()
-    # independent backstop: releases the relay even if this process dies
-    subprocess.Popen(["sh", "-c", "sleep 20; raspi-gpio set 27 ip pd"], start_new_session=True,
+    # independent backstop: releases the relay if this process dies, or after about 27 seconds
+    subprocess.Popen(["sh", "-c", f"i=0; while kill -0 {os.getpid()} 2>/dev/null && [ $i -lt 27 ]; do sleep 1; i=$((i+1)); done; raspi-gpio set 27 ip pd"], start_new_session=True,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if what == "knees":
         run_knees(GPIO, port)
@@ -135,6 +147,8 @@ if __name__ == "__main__":
         run_uppers(GPIO, port)
     elif what == "shoulders":
         run_shoulders(GPIO, port)
+    elif what == "all":
+        run_all(GPIO, port)
     elif sys.argv[2:] == ["large"]:
         run(GPIO, port, int(what), pause=1.5, wiggle=110, speed=4)   # ~15 deg at 100 us per second
     else:
