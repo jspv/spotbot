@@ -41,21 +41,18 @@ The number is its Maestro channel. Each joint was identified by moving it on the
 | Front right | G (0) | H (1) | I (2) |
 | Rear right | J (8) | K (9) | L (10) |
 
-## Set up and run on a Mac
+## Set up and run
 
-This needs [uv](https://docs.astral.sh/uv/). It uses Python 3.10 to match the Pi,
-and leaves out `RPi.GPIO`, which test mode doesn't need.
+This needs [uv](https://docs.astral.sh/uv/), and Python 3.10 or later. `RPi.GPIO` is only installed on the
+Pi, because test mode doesn't need it.
 
 ```sh
-uv venv --python 3.10 .venv
-uv pip install --python .venv/bin/python 'textual[dev]==0.9.1' rich==13.0.1 \
-    schema==0.7.5 pyserial==3.5 ruamel.yaml==0.17.21 importlib-metadata==4.13.0 pytest
-
-.venv/bin/python runspot.py -t      # run the app in test mode
-.venv/bin/python -m pytest          # run the tests
+uv sync                   # install everything
+uv run spotbot -t         # run the app in test mode
+uv run pytest             # run the tests
 ```
 
-Run both from the top of the repo, because the config files are found relative to it.
+Run these from the top of the repo, because the config files are found relative to it.
 
 ## Keys
 
