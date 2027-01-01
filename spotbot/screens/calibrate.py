@@ -192,7 +192,10 @@ class CalibrateScreen(Screen):
         self._refresh()
 
     def action_repaired(self) -> None:
-        self.session.mark_repaired(self._letter)
+        try:
+            self.session.mark_repaired(self._letter)
+        except OSError as error:
+            self.notify(f"Not saved: {error}", severity="error")
         self._refresh()
 
     def action_adjust(self, direction: int) -> None:

@@ -11,7 +11,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from itertools import cycle
 
-from ..bank import NotReady, ServoBank
+from ..bank import NotReady, ServoBank, too_far_ahead
 from .joints import JOINTS, US_PER_DEGREE
 from .poses import POSES, duration, interpolate, route, targets
 from .results import (ABSOLUTE_US, REPAIRED, allowed, apply_scale, apply_shift, folded_angle,
@@ -22,6 +22,7 @@ MOVE_SPEED = 6  # 150 us per second: just faster than our own moves, so servos k
 RELAY_SETTLE, START_GAP = 0.6, 0.5  # seconds
 IDLE_LIMIT, IDLE_WARNING = 600, 30  # seconds
 STOP_SHORT, KNEE_START = 10, 3  # degrees
+STANDSTILL = 0.25  # seconds without movement before we believe a servo has stopped
 CLOSE_ENOUGH = 0.3  # us; the Maestro works in quarters
 
 START_ORDER = [*"CIFL", *"BHEK", *"AGDJ"]  # shoulders, upper legs, knees
@@ -59,10 +60,9 @@ class CalibrationSession:
     def __init__(self, bank: ServoBank, servo_file, today) -> None:
         self.bank, self.points, self.servo_file, self.today = bank, bank.points, servo_file, today
         self._by_channel = {s.channel: letter for letter, s in bank.servos.items()}
-        self.repaired: set[str] = set()
+        self.repaired = self.points.repaired()
         self.cut_reason: str | None = None
         self._offered: dict[str, float] = {}
-        self._seen_offer: set[str] = set()
         self._seen_since_repair: set[tuple[str, str]] = set()  # (letter, point)
         self._lock = threading.RLock()  # the state below
         self._power_lock = threading.Lock()  # held only while switching the relay
@@ -82,6 +82,8 @@ class CalibrationSession:
         self._commanded: dict[str, float] = {}
         self._outbox: dict[str, float] = {}
         self._settled: set[str] = set()
+        self._switched_on: dict[str, float] = {}  # when each servo got its first position
+        self._still_since: dict[str, float] = {}  # when each last moved, or was told to
         self._moves: list[Move] = []
         self._then_cut = False
         self._starting: list[str] = []
@@ -108,8 +110,7 @@ class CalibrationSession:
 
     def mark_repaired(self, letter: str) -> None:
         with self._lock:
-            self.repaired ^= {letter}
-            self._seen_offer.discard(letter)
+            self._save(lambda: self.points.set_repaired(letter, letter not in self.repaired))
             self._seen_since_repair = {seen for seen in self._seen_since_repair if seen[0] != letter}
 
     def power_on(self, now: float) -> None:
@@ -145,6 +146,8 @@ class CalibrationSession:
         """Move one joint a little. Returns a message if it can't go that far."""
         with self._lock:
             self._must_hold()
+            if too_far_ahead(self.reported[letter], self._commanded[letter], us):
+                return None  # a held key: let the servo catch up first
             wanted = self._commanded[letter] + us
             low, high = self._range(letter)
             new = min(high, max(low, wanted))
@@ -168,6 +171,7 @@ class CalibrationSession:
             for letter in self.changed:
                 self._command(letter, self._approach(letter, self.pose))
             self.changed.clear()
+            self._find_unset()
 
     def snap(self) -> SnapResult:
         """Save every joint where the Maestro says it is. Raises OSError if that fails."""
@@ -180,32 +184,47 @@ class CalibrationSession:
             self._must_be_settled()
             pose, reported = POSES[self.pose], dict(self.reported)
             offers = {}
-            for letter in self.repaired - self._seen_offer:
+            # only the first time: after that, other positions have been confirmed as they are
+            for letter in self.repaired - {seen for seen, _ in self._seen_since_repair}:
                 old = self.points.get(letter, pose.point_name(JOINTS[letter])).us
                 if old is not None and abs(reported[letter] - old) > CLOSE_ENOUGH:
                     offers[letter] = reported[letter] - old
 
+            seen = self._seen_since_repair | {(k, pose.point_name(j)) for k, j in JOINTS.items()}
+
             def change():
                 snap(reported, pose, self.points, self.today())
+                for letter in self.repaired:
+                    if all((letter, name) in seen for name in JOINTS[letter].point_names):
+                        self.points.set_repaired(letter, False)
                 for letter, joint in JOINTS.items():
                     self._update_angles(letter, joint)
 
             self._save(change)
             self._commanded.update(reported)
-            self._seen_since_repair |= {(k, pose.point_name(j)) for k, j in JOINTS.items()}
+            self._seen_since_repair = seen
             self.changed.clear()
             self._offered = dict(offers)
-            self._seen_offer |= set(offers)
             return SnapResult(offers, self._fold_warnings())
 
     def accept_shift(self, letter: str) -> None:
         with self._lock:
-            delta = self._offered[letter]
-            name = POSES[self.pose].point_name(JOINTS[letter])
-            self._save(lambda: apply_shift(
-                JOINTS[letter], self.bank.servos[letter], self.points, name, delta))
+            delta, joint = self._offered[letter], JOINTS[letter]
+            snapped = POSES[self.pose].point_name(joint)
+            saved = {name: self.points.get(letter, name).us for name in joint.point_names}
+            for name, us in saved.items():
+                if name != snapped and us is not None:
+                    self._must_fit({letter: us + delta})
+
+            def change():
+                apply_shift(joint, self.bank.servos[letter], self.points, snapped, delta)
+                self.points.set_repaired(letter, False)
+
+            self._save(change)
             self._offered.pop(letter)
-            self.repaired.discard(letter)
+            if self._cut.is_set():  # otherwise the next position sent, or a cut, does this
+                servo = self.bank.servos[letter]
+                self.bank.ctl.set_range(servo.channel, servo.min_us, servo.max_us)
 
     def decline_shift(self, letter: str) -> None:
         """Keep treating the joint as repaired, and come up to its other positions carefully."""
@@ -233,6 +252,8 @@ class CalibrationSession:
             else:
                 raise NotNow("Knees are checked by the poses")
             goal = high if (end == "high") == (joint.sign > 0) else low
+            for pose in poses:
+                self._check_route(pose)
             self.limit = LimitCheck(letter, end, goal, poses)
             self._sweep()
 
@@ -314,8 +335,8 @@ class CalibrationSession:
             for letter, us in sends:
                 if self._cut.is_set():
                     return
-                self._send(letter, us)
-            self._read_one()
+                self._send(letter, us, now)
+            self._read_one(now)
         except NotReady as error:
             self.cut(str(error))
         except OSError as error:
@@ -369,21 +390,30 @@ class CalibrationSession:
             self.cut("Finished")
             return
         self._phase = "holding"
+        self._find_unset()
+
+    def _find_unset(self) -> None:
+        """Joints left short of this pose on purpose, for the owner to bring into place."""
         self.unset = set() if self.limit else {
             letter for letter in JOINTS
             if self._approach(letter, self.pose) != targets(self.pose, self.points)[letter]
         }
 
-    def _send(self, letter: str, us: float) -> None:
+    def _send(self, letter: str, us: float, now: float) -> None:
         servo = self.bank.servos[letter]
+        if not ABSOLUTE_US[0] <= us <= ABSOLUTE_US[1]:
+            self.cut(f"Servo {letter} was about to be sent to {us:g} µs, outside its safe range")
+            return
+        self._still_since[letter] = now
         if letter not in self.reported:
             self.bank.ctl.set_speed(servo.channel, MOVE_SPEED)
             self.reported[letter] = us
+            self._switched_on[letter] = now
         # the driver holds the normal limits, widened only as far as this one position
         self.bank.ctl.set_range(servo.channel, min(servo.min_us, us), max(servo.max_us, us))
         servo.position_us = us
 
-    def _read_one(self) -> None:
+    def _read_one(self, now: float) -> None:
         """Check one channel: in turn, or one of ours that we're waiting for."""
         waiting = [k for k in self._commanded if k not in self._settled] if self._phase == "holding" else []
         self._poll_ours = bool(waiting) and not self._poll_ours
@@ -401,6 +431,8 @@ class CalibrationSession:
                 self.cut(f"{name} switched on by itself")
             return
         if not us:
+            if now - self._switched_on[letter] < STANDSTILL:
+                return  # only just told to switch on
             self.cut(f"Servo {letter} switched off by itself. A dip in the power supply?")
             return
         with self._lock:
@@ -409,8 +441,11 @@ class CalibrationSession:
             if abs(us - expected) < CLOSE_ENOUGH:
                 self._settled.add(letter)
                 self.at_stop.discard(letter)
-            elif us == self.reported.get(letter) and self._phase == "holding":
-                self._settled.add(letter)  # no longer moving: the Maestro's own limit
+            elif us != self.reported[letter]:
+                self._still_since[letter] = now
+            elif (self._phase == "holding" and letter not in self._outbox
+                  and now - self._still_since[letter] >= STANDSTILL):
+                self._settled.add(letter)  # it stopped early: the Maestro's own limit
                 self.at_stop.add(letter)
             self.reported[letter] = us
 
@@ -448,6 +483,12 @@ class CalibrationSession:
     def _must_be_settled(self) -> None:
         if self._outbox or len(self._settled) < len(JOINTS):
             raise NotNow("Still moving, try again in a moment")
+
+    def _must_fit(self, positions: dict[str, float]) -> None:
+        for letter, us in positions.items():
+            advice = refit_advice(JOINTS[letter], us)
+            if advice:
+                raise NotNow(advice)
 
     def _set(self, letter: str, us: float) -> None:
         self._commanded[letter] = us
@@ -489,8 +530,15 @@ class CalibrationSession:
         return us
 
     def _travel(self, pose: str) -> None:
-        for step in route(self.pose_after_moves(), pose)[1:] or [pose]:
+        for step in self._check_route(pose):
             self._queue_arrival(step)
+
+    def _check_route(self, pose: str) -> list[str]:
+        """The poses on the way there, if every position on it is in the servos' range."""
+        steps = route(self.pose_after_moves(), pose)[1:] or [pose]
+        for step in steps:
+            self._must_fit({letter: self._approach(letter, step) for letter in JOINTS})
+        return steps
 
     def pose_after_moves(self) -> str:
         return self._moves[-1].pose if self._moves else self.pose
@@ -559,8 +607,10 @@ class CalibrationSession:
             self.servo_file.save()
         except OSError:
             self.points.restore_data(points_before)
+            self.repaired = self.points.repaired()
             for letter, values in servos_before.items():
                 vars(self.bank.servos[letter]).update(values)
             with suppress(OSError):
                 self.points.save()
             raise
+        self.repaired = self.points.repaired()

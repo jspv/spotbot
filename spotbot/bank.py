@@ -6,6 +6,15 @@ from .points import PointFile, resting_us
 SPEED = 4  # Maestro units: 100 us, or about 14 degrees, per second
 
 
+def too_far_ahead(now: float, target: float, us: float) -> bool:
+    """Would this step put the target over two steps ahead of the servo?
+
+    Otherwise a held key would leave it moving long after the key is released.
+    """
+    ahead = abs(target + us - now)
+    return ahead > 2 * abs(us) + 0.5 and ahead > abs(target - now)
+
+
 class NotReady(Exception):
     """The servo can't be powered or started yet; the message says why."""
 
@@ -61,8 +70,10 @@ class ServoBank:
     def nudge(self, letter: str, us: float) -> bool:
         """Move a running servo by this much. Returns False, without moving, if it is off."""
         servo = self.servos[letter]
-        if not servo.position_us:
+        target, now = self.ctl.targets_us[servo.channel], servo.position_us
+        if not target or not now:
             return False
-        # from where it is going, not where it is, so quick presses add up
-        servo.position_us = self.ctl.targets_us[servo.channel] + us
+        if not too_far_ahead(now, target, us):
+            # from where it is going, not where it is, so quick presses add up
+            servo.position_us = target + us
         return True

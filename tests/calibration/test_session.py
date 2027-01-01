@@ -5,6 +5,7 @@ import time
 import pytest
 
 from spotbot.bank import ServoBank
+from spotbot.calibration.joints import JOINTS
 from spotbot.calibration.session import CalibrationSession, NotNow
 from spotbot.Servo.servo_maestro import ServoController
 from spotbot.simulation import SimulatedRelay
@@ -20,6 +21,7 @@ class Rig:
         self.relay = SimulatedRelay()
         self.ctl = servo_file.servo_ctl
         self.port = self.ctl._port
+        self.port.clock = lambda: self.now
         self.bank = ServoBank(servo_file.servos, self.ctl, self.relay, points)
         self.points, self.servo_file = points, servo_file
         self.letters = {s.channel: letter for letter, s in servo_file.servos.items()}
@@ -160,6 +162,7 @@ def test_adjust_goes_past_a_limit_only_by_the_allowance(rig):
     others = {s.channel: rig.ctl.get_min(s.channel) for k, s in rig.bank.servos.items() if k != "A"}
     for _ in range(3):
         message = rig.session.adjust("A", -20)
+        rig.run(0.5)
     rig.run(1)
     assert rig.us("A") == pytest.approx(504.2, abs=0.13)
     assert "repaired" in message
@@ -171,6 +174,7 @@ def test_refit_advice_when_the_servo_range_runs_out(rig):
     rig.start()
     for _ in range(12):
         message = rig.session.adjust("A", -20)
+        rig.run(0.5)
     assert "refit" in message
 
 
@@ -432,6 +436,7 @@ def test_front_upper_limit_check(rig, points):
     assert points.limit_checked("B", "high")
     assert rig.bank.servos["B"].min_us == rig.us("B") == 761  # from the quarter-us points
     rig.until("holding")
+    rig.run(1)
     assert rig.us("B") == 1727.75 and rig.session.limit is None
 
 
@@ -484,6 +489,7 @@ def test_shoulder_inward_limit_keeps_the_tighter_result(rig):
     rig.session.snap_limit()
     assert rig.bank.servos["C"].max_us == int(stopped) < 1366
     rig.until("holding")
+    rig.run(1)
     assert rig.us("C") == 1259
 
 
@@ -521,3 +527,172 @@ def test_finish_before_starting_does_nothing(rig):
     rig.session.finish()
     rig.run(0.2)
     assert rig.session.phase == "off"
+
+
+# Found in the final review, with servos that take time to move
+
+@pytest.mark.parametrize("wait", [0.05, 0.1, 0.15, 0.3, 0.5])
+def test_snap_never_saves_the_position_before_an_adjustment(rig, points, wait):
+    rig.start()
+    rig.session.adjust("B", -20)
+    rig.run(wait)
+    for _ in range(40):
+        try:
+            rig.session.snap()
+            break
+        except NotNow:
+            rig.run(0.05)
+    assert points.get("B", "level").us == 1707.75
+
+
+def test_backing_off_from_contact_is_kept_in_the_limit(rig):
+    rig.start()
+    rig.measure_everything()
+    rig.session.check_limit("B")
+    rig.until("checking")
+    rig.run(5)
+    rig.session.halt()
+    rig.run(1)
+    contact = rig.us("B")
+    rig.session.adjust("B", 20)
+    for _ in range(40):
+        rig.run(0.05)
+        try:
+            rig.session.snap_limit()
+            break
+        except NotNow:
+            pass
+    assert rig.bank.servos["B"].min_us >= contact + 20
+
+
+def test_discarding_makes_an_unmeasured_joint_unset_again(rig, points):
+    rig.start()
+    rig.go("shins_down")
+    for letter, sign in (("A", 1), ("G", -1), ("D", 1), ("J", -1)):
+        rig.session.adjust(letter, sign * 20)
+    rig.run(1)
+    rig.session.discard()
+    rig.run(1)
+    with pytest.raises(NotNow, match="A, D, G, J"):
+        rig.session.snap()
+
+
+def test_shift_is_only_offered_at_the_first_snap_after_a_repair(rig, points):
+    rig.start()
+    rig.measure_everything()
+    rig.session.mark_repaired("A")
+    assert rig.session.snap().offers == {}  # its fold hasn't moved
+    rig.go("shins_down")
+    rig.session.adjust("A", 40)
+    rig.run(2)
+    assert rig.session.snap().offers == {}
+    assert points.get("A", "folded").us == 540
+
+
+def test_a_shift_past_the_servo_range_is_refused(rig, points):
+    rig.start()
+    rig.measure_everything()
+    points.set("A", "straight", 1920, TODAY)
+    rig.session.mark_repaired("A")
+    rig.session.adjust("A", 100)
+    rig.run(2)
+    rig.session.snap()
+    with pytest.raises(NotNow, match="refit"):
+        rig.session.accept_shift("A")
+    assert points.get("A", "straight").us == 1920 and "A" in rig.session.repaired
+
+
+def test_travel_outside_the_servo_range_is_refused(rig, points):
+    rig.start()
+    rig.measure_everything()
+    points.set("A", "straight", 2020, TODAY)
+    rig.sent.clear()
+    with pytest.raises(NotNow, match="refit"):
+        rig.session.go("tall")
+    rig.run(1)
+    assert rig.session.phase == "holding" and not rig.sent
+
+
+def test_holding_a_key_does_not_build_up_movement(rig):
+    rig.start()
+    for _ in range(12):  # 0.6 seconds of key repeat
+        rig.session.adjust("B", -20)
+        rig.run(0.05)
+    released = rig.us("B")
+    rig.run(3)
+    assert 0 < released - rig.us("B") <= 41
+
+
+def test_reversing_works_at_once(rig):
+    rig.start()
+    rig.session.adjust("B", -20)
+    rig.session.adjust("B", -20)
+    rig.session.adjust("B", 20)
+    rig.run(1)
+    assert rig.us("B") == 1707.75
+
+
+def test_a_servo_may_take_a_moment_to_switch_on(rig):
+    read, write, started = rig.ctl.get_position_us, rig.port.write, {}
+
+    def note_start(data):
+        if data[2] == SET_TARGET and (data[4] or data[5]):
+            started.setdefault(data[3], rig.now)
+        write(data)
+
+    rig.port.write = note_start
+    rig.ctl.get_position_us = lambda channel: (
+        0 if rig.now - started.get(channel, 0) < 0.1 else read(channel))
+    rig.session.power_on(rig.now)
+    rig.until("holding")
+
+
+def test_shift_accepted_after_a_cut_reaches_the_driver(rig):
+    rig.start()
+    rig.measure_everything()
+    rig.session.mark_repaired("B")
+    rig.session.adjust("B", -100)
+    rig.run(2)
+    rig.session.snap()
+    rig.session.cut("Space was pressed")
+    rig.run(0.1)
+    rig.session.accept_shift("B")
+    servo = rig.bank.servos["B"]
+    assert (rig.ctl.get_min(5), rig.ctl.get_max(5)) == (servo.min_us, servo.max_us)
+
+
+def test_repair_marks_survive_closing_the_screen(rig, points, servo_file):
+    rig.session.mark_repaired("A")
+    again = type(points)(points.path)
+    later = CalibrationSession(ServoBank(servo_file.servos, rig.ctl, rig.relay, again),
+                               servo_file, today=lambda: TODAY)
+    assert later.repaired == {"A"}
+    later.mark_repaired("A")
+    assert type(points)(points.path).repaired() == set()
+
+
+def test_repair_mark_goes_once_every_position_is_measured_again(rig, points):
+    rig.start()
+    rig.session.mark_repaired("B")
+    rig.session.snap()
+    rig.go("shins_down")
+    for letter in sorted(rig.session.unset):
+        rig.session.adjust(letter, JOINTS[letter].sign * 71.6)
+    rig.run(2)
+    rig.session.snap()
+    assert "B" in rig.session.repaired
+    rig.go("tall")
+    for letter in sorted(rig.session.unset):
+        rig.session.adjust(letter, JOINTS[letter].sign * 71.6)
+    rig.run(2)
+    rig.session.snap()
+    assert "B" not in rig.session.repaired and points.repaired() == set()
+
+
+def test_a_refused_limit_check_leaves_nothing_behind(rig, points):
+    rig.start()
+    rig.measure_everything()
+    points.set("A", "straight", 2020, TODAY)  # needed for the second half, in Tall
+    with pytest.raises(NotNow, match="refit"):
+        rig.session.check_limit("C")
+    assert rig.session.limit is None and rig.session.phase == "holding"

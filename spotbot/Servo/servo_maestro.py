@@ -431,6 +431,8 @@ class ServoController:
 
         :raises TimeoutError: Connection timed out.
         """
+        # a reply that came too late would be taken for this one
+        self._port.reset_input_buffer()
         self.send_cmd(bytes((self.SerialCommands.GET_POSITION, chan)))
         lsb, msb = self._read(2)
         return (msb << 8) | lsb

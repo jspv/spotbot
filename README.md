@@ -93,6 +93,8 @@ minutes.
 - **`(stop)`:** the Maestro's own stored limit stops it here.
 - **After a repair:** choose the joint and press `r` before turning power on. Put a repaired knee about
   20° open first. After the first save, the app offers to shift that joint's other positions to match.
+  The mark stays, even after quitting, until you accept the shift, measure all its positions again or
+  press `r` again.
 
 Calibrating on the robot changes `pose_config.yml` and `servo_config.yml` **on the Pi**. Copy them to
 the Mac afterwards, then check and commit them:

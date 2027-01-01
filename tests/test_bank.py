@@ -163,3 +163,31 @@ def test_real_relay_starts_off_and_closes_safely(monkeypatch, active_high):
     relay.close()
     assert calls == [off, on, off, "cleanup"] and not relay.is_active()
     sys.modules.pop("spotbot.GPIO", None)
+
+
+def test_a_late_reply_cannot_start_a_servo_that_is_off(bank, events):
+    bank.power_on()
+    bank.ctl._port._reply = (6900).to_bytes(2, "little")  # answers an earlier question
+    events.clear()
+    assert bank.nudge("B", 10) is False
+    assert events == [] and bank.servos["B"].position_us == 0
+
+
+def test_nudge_needs_a_known_target(bank, events):
+    bank.power_on()
+    bank.ctl._port.positions[5] = 6900  # running, but we never started it
+    events.clear()
+    assert bank.nudge("B", 10) is False and events == []
+
+
+def test_holding_a_key_does_not_build_up_movement(bank):
+    now = [0.0]
+    bank.ctl._port.clock = lambda: now[0]
+    bank.power_on()
+    bank.start("B")
+    for _ in range(30):
+        bank.nudge("B", -20)
+        now[0] += 0.03
+    released = bank.servos["B"].position_us
+    now[0] += 5
+    assert 0 < released - bank.servos["B"].position_us <= 41

@@ -2,6 +2,8 @@
 
 Each joint has a few named points, shared by every pose that uses them.
 """
+from __future__ import annotations
+
 import copy
 import sys
 from dataclasses import dataclass
@@ -9,7 +11,7 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
-from schema import Or, Schema, SchemaError
+from schema import Optional, Or, Schema, SchemaError
 
 from .files import save_yaml
 
@@ -25,7 +27,8 @@ _PULSE = Or(None, lambda us: isinstance(us, (int, float)) and 300 <= us <= 3000,
             error="us needs to be empty, or between 300 and 3000")
 _POINT = {"us": _PULSE, "measured": Or(None, str), "check": bool}
 _FILE = Schema({
-    letter: {**{name: _POINT for name in names}, "limits_checked": {"low": bool, "high": bool}}
+    letter: {**{name: _POINT for name in names}, "limits_checked": {"low": bool, "high": bool},
+             Optional("repaired"): bool}
     for letter, names in POINT_NAMES.items()
 })
 
@@ -42,7 +45,7 @@ class PointFile:
         self.path = Path(path)
         try:
             self._data = YAML().load(self.path.read_text())
-            plain = {k: {n: dict(p) for n, p in v.items()} for k, v in self._data.items()}
+            plain = {k: {n: p if isinstance(p, bool) else dict(p) for n, p in v.items()} for k, v in self._data.items()}
             _FILE.validate(plain)
         except SchemaError as error:
             sys.exit(f"{self.path}: {error.code}")
@@ -64,6 +67,16 @@ class PointFile:
 
     def set_limit_checked(self, letter: str, end: str, checked: bool) -> None:
         self._data[letter]["limits_checked"][end] = checked
+
+    def repaired(self) -> set[str]:
+        """Joints that were repaired and haven't been fully calibrated since."""
+        return {letter for letter, joint in self._data.items() if joint.get("repaired")}
+
+    def set_repaired(self, letter: str, repaired: bool) -> None:
+        if repaired:
+            self._data[letter]["repaired"] = True
+        else:
+            self._data[letter].pop("repaired", None)
 
     def copy_data(self):
         """Everything as it is now, for restore_data if a save fails."""
