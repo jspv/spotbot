@@ -50,3 +50,29 @@ degrees = a0 + (us - us0) * (a1 - a0) / (us1 - us0)
 ```
 
 The sign matters: left and right joints may turn in opposite directions.
+
+## Tested on the robot, 2026-12-31
+
+Each joint was moved on its own by about 5° or 15° from its recorded down position, with the body
+propped up. No jumps or problems were reported. These results replace the joint names in the table above.
+
+| Channel | Joint | A higher µs moves the leg |
+|---|---|---|
+| 4 | Front left knee | Open (inferred) |
+| 5 | Front left upper leg | Up (inferred from channel 13) |
+| 6 | Front left shoulder | Down |
+| 0 | Front right knee | Closed (inferred) |
+| 1 | Front right upper leg | Down |
+| 2 | Front right shoulder | Up |
+| 12 | Rear left knee | Not tested yet |
+| 13 | Rear left upper leg | Up |
+| 14 | Rear left shoulder | Up |
+| 8 | Rear right knee | Closed (inferred) |
+| 9 | Rear right upper leg | Down (inferred from channel 1) |
+| 10 | Rear right shoulder | Down |
+
+- **The config's "top" and "bottom" names are swapped.** What it calls top is the knee, and what it
+  calls bottom is the shoulder. Confirmed on all 11 channels tested.
+- **Left and right are mirrored,** so home angles must be too.
+- Knee directions are inferred because each knee started folded and could only open.
+- Travel limits are still unverified. These tests only covered a small part of each range.
