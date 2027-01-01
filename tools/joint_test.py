@@ -1,6 +1,7 @@
 """Move ONE joint of the real robot by about 5 degrees, or 15 with "large".
 
 With "knees" instead of a channel, open and close all four knees together, by 15 then 30 degrees.
+With "fold", close the front-left knee from 640 to 600 us in steps, to find its folded position.
 
 THIS SWITCHES ON SERVO POWER AND MOVES THE ROBOT. Only run it with someone beside the robot
 who has agreed to this move, the body propped up, and the legs folded in their lying-down pose.
@@ -106,6 +107,11 @@ def run_knees(GPIO, port, scale=1):
         steps += [({ch: away(ch, distance) for ch in KNEES}, hold), (folded, hold)]
     play(GPIO, port, steps, speed=4, settle=0.6 * scale)
 
+def run_fold(GPIO, port, scale=1):
+    """Fold the front-left knee past its recorded position in small steps, pausing at each."""
+    steps = [({4: us}, 2 * scale) for us in (640, 630, 620, 610, 600)]
+    play(GPIO, port, steps, speed=SPEED, settle=0.6 * scale)
+
 if __name__ == "__main__":
     what = sys.argv[1]
     import RPi.GPIO as GPIO, serial
@@ -116,6 +122,8 @@ if __name__ == "__main__":
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if what == "knees":
         run_knees(GPIO, port)
+    elif what == "fold":
+        run_fold(GPIO, port)
     elif sys.argv[2:] == ["large"]:
         run(GPIO, port, int(what), pause=1.5, wiggle=110, speed=4)   # ~15 deg at 100 us per second
     else:
