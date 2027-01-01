@@ -1,7 +1,9 @@
 """Start the app: read the settings, connect to the hardware and show the main screen."""
 import argparse
+import asyncio
 import atexit
 import importlib
+import signal
 import sys
 
 from textual.app import App
@@ -11,6 +13,7 @@ from .bank import ServoBank
 from .points import PointFile
 from .screens.main import MainScreen
 from .simulation import SimulatedRelay, SimulatedServoController
+from .watchdog import release_command, start_watchdog
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -50,8 +53,7 @@ class Spotbot(App):
             self.sub_title = "TEST MODE, nothing will move"
         atexit.register(self.shut_down)
 
-    @staticmethod
-    def _make_relay(config: dict, simulate: bool):
+    def _make_relay(self, config: dict, simulate: bool):
         # Without a relay, servo power can't be switched, but the app still
         # needs an "on" before it moves anything
         if simulate or "relay_settings" not in config:
@@ -59,7 +61,12 @@ class Spotbot(App):
         # imported here as RPi.GPIO is only available on a Raspberry Pi
         from .GPIO import Relay
 
-        return Relay(**config["relay_settings"])
+        settings = config["relay_settings"]
+        # kept, because the watchdog acts as soon as our end of its pipe closes
+        self._watchdog = start_watchdog(
+            release_command(settings["gpio"], settings["active_high"])
+        )
+        return Relay(**settings)
 
     @staticmethod
     def _connect(config: dict, simulate: bool):
@@ -74,6 +81,15 @@ class Spotbot(App):
 
     def get_default_screen(self) -> MainScreen:
         return MainScreen(self)
+
+    def on_mount(self) -> None:
+        loop = asyncio.get_running_loop()
+        for lost in (signal.SIGHUP, signal.SIGTERM):
+            loop.add_signal_handler(lost, self._connection_lost)
+
+    def _connection_lost(self) -> None:
+        self.shut_down()
+        self.exit(return_code=1)
 
     def shut_down(self) -> None:
         self.bank.power_off()
