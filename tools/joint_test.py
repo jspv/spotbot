@@ -1,18 +1,22 @@
 """Move ONE joint of the real robot by about 5 degrees, or 15 with "large".
 
+With "knees" instead of a channel, open and close all four knees together, by 15 then 30 degrees.
+
 THIS SWITCHES ON SERVO POWER AND MOVES THE ROBOT. Only run it with someone beside the robot
-who has agreed to this move, the body propped up, and the leg folded in its lying-down pose.
+who has agreed to this move, the body propped up, and the legs folded in their lying-down pose.
 The first move can be a quick jump if the joint isn't close to its starting position.
 
 From the repo on the Mac, for channel 4:
 
-    ssh pi@patch 'timeout -s TERM 14 python3 -I - 4 large' < tools/joint_test.py
+    ssh pi@patch 'timeout -s TERM 18 python3 -I - 4 large' < tools/joint_test.py
 
 Servo power goes off when it finishes, hits an error, is interrupted or runs too long.
 """
 import signal, subprocess, sys, time
 
 RELAY, WIGGLE, SPEED = 27, 36, 2          # speed 2 = 50 us per second
+MAX_MOVE = 240                            # largest step between positions, in us
+KNEES = (4, 0, 12, 8)
 SET_TARGET, SET_SPEED, GET_POSITION, GET_ERRORS = 0x04, 0x07, 0x10, 0x21
 # channel: (starting position, config min, config max), all in us. Starts are the recorded down
 # pose, except 12: that was recorded at 560, below its limit.
@@ -34,53 +38,86 @@ def ask(port, *cmd):
 def put(port, command, ch, value):
     send(port, command, ch, value & 0x7F, value >> 7 & 0x7F)
 
-def others(port, ch):
-    return [c for c in range(18) if c != ch and ask(port, GET_POSITION, c) != 0]
+def active(port):
+    return {ch for ch in range(18) if ask(port, GET_POSITION, ch) != 0}
 
 def stop(signum, frame):
     raise SystemExit(f"stopped by signal {signum}")
 
-def run(GPIO, port, ch, pause=1.2, wiggle=WIGGLE, speed=SPEED):
-    if not 0 < wiggle <= 120:
-        raise SystemExit("REFUSED: move too large")
-    down, low, high = JOINTS[ch]
-    if not low <= down <= high:
-        raise SystemExit(f"REFUSED: {down} is outside {low}-{high}")
-    away = down + (wiggle if down < (low + high) / 2 else -wiggle)   # towards mid-travel
+def play(GPIO, port, steps, speed, settle=0):
+    """Send each step's targets together: steps are ({channel: us}, seconds to hold)."""
+    at = {}
+    for targets, _ in steps:
+        for ch, us in targets.items():
+            low, high = JOINTS[ch][1:]
+            if not low <= us <= high:
+                raise SystemExit(f"REFUSED: channel {ch} at {us} is outside {low}-{high}")
+            if abs(us - at.get(ch, us)) > MAX_MOVE:
+                raise SystemExit(f"REFUSED: channel {ch} move too large")
+            at[ch] = us
     for s in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT, signal.SIGALRM):
         signal.signal(s, stop)
-    if others(port, None):
+    if active(port):
         raise SystemExit("REFUSED: a channel is already active")
     GPIO.setwarnings(False); GPIO.setmode(GPIO.BCM)
     GPIO.setup(RELAY, GPIO.OUT, initial=GPIO.LOW)
-    signal.alarm(12)
+    signal.alarm(int(settle + sum(hold for _, hold in steps)) + 4)
     try:
-        put(port, SET_SPEED, ch, speed)
+        for ch in at:
+            put(port, SET_SPEED, ch, speed)
         GPIO.output(RELAY, GPIO.HIGH)
-        time.sleep(pause / 2)
-        for target in (down, away, down, away, down):
-            put(port, SET_TARGET, ch, round(target * 4))
-            time.sleep(pause)
-            if others(port, ch):
+        time.sleep(settle)
+        for targets, hold in steps:
+            for ch, us in targets.items():
+                put(port, SET_TARGET, ch, round(us * 4))
+            # check while the joints move: on the robot this takes about 0.5 s
+            arrived = time.monotonic() + hold
+            if active(port) - set(at):
                 raise SystemExit("CUT: another channel became active")
-            print(f"channel {ch}: {ask(port, GET_POSITION, ch) / 4} us", flush=True)
+            time.sleep(max(0, arrived - time.monotonic()))
+            print({ch: ask(port, GET_POSITION, ch) / 4 for ch in targets}, flush=True)
     finally:
         GPIO.output(RELAY, GPIO.LOW)      # power off first, whatever happened
         signal.alarm(0)
         GPIO.cleanup(RELAY)
-        put(port, SET_TARGET, ch, 0)
-        put(port, SET_SPEED, ch, 0)
+        for ch in at:
+            put(port, SET_TARGET, ch, 0)
+        for ch in at:
+            put(port, SET_SPEED, ch, 0)
+
+def away(ch, distance):
+    """A position this far from the start, towards the middle of the range."""
+    start, low, high = JOINTS[ch]
+    return start + (distance if start < (low + high) / 2 else -distance)
+
+def run(GPIO, port, ch, pause=1.2, wiggle=WIGGLE, speed=SPEED):
+    if not 0 < wiggle <= 120:
+        raise SystemExit("REFUSED: move too large")
+    start = JOINTS[ch][0]
+    steps = [({ch: us}, pause) for us in (start, away(ch, wiggle)) * 2 + (start,)]
+    play(GPIO, port, steps, speed, settle=pause / 2)
+
+def run_knees(GPIO, port, scale=1):
+    """Open all four knees together by about 15 degrees and close them, then 30."""
+    folded = {ch: JOINTS[ch][0] for ch in KNEES}
+    steps = [({ch: us}, 0.5 * scale) for ch, us in folded.items()]   # power up one at a time
+    for distance in (110, 220):
+        hold = (distance / 100 + 0.4) * scale                        # speed 4 = 100 us per second
+        steps += [({ch: away(ch, distance) for ch in KNEES}, hold), (folded, hold)]
+    play(GPIO, port, steps, speed=4, settle=0.6 * scale)
 
 if __name__ == "__main__":
-    channel = int(sys.argv[1])
+    what = sys.argv[1]
     import RPi.GPIO as GPIO, serial
     port = serial.Serial("/dev/ttyS0", 115200, timeout=0.5, write_timeout=1, exclusive=True)
     port.reset_input_buffer()
     # independent backstop: releases the relay even if this process dies
-    subprocess.Popen(["sh", "-c", "sleep 15; raspi-gpio set 27 ip pd"], start_new_session=True,
+    subprocess.Popen(["sh", "-c", "sleep 20; raspi-gpio set 27 ip pd"], start_new_session=True,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if sys.argv[2:] == ["large"]:
-        run(GPIO, port, channel, pause=1.5, wiggle=110, speed=4)   # ~15 deg at 100 us per second
+    if what == "knees":
+        run_knees(GPIO, port)
+    elif sys.argv[2:] == ["large"]:
+        run(GPIO, port, int(what), pause=1.5, wiggle=110, speed=4)   # ~15 deg at 100 us per second
     else:
-        run(GPIO, port, channel)
-    print("done; errors:", ask(port, GET_ERRORS), "active channels:", others(port, None))
+        run(GPIO, port, int(what))
+    print("done; errors:", ask(port, GET_ERRORS), "active channels:", sorted(active(port)))

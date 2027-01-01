@@ -24,6 +24,7 @@ Textual, its terminal interface library. It restarted in December 2026.
 - The Maestro answers over serial, with no errors and every channel off at startup.
 - The relay works, and is wired so that servo power is off unless the Pi turns it on.
 - All 12 servos move, one at a time, using `tools/joint_test.py`. The joint names are now correct.
+- All four knees move together, with the body propped up and no weight on the legs.
 
 ## Known problems
 

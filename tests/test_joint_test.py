@@ -2,6 +2,7 @@
 import importlib.util
 import os
 import signal
+import time
 from pathlib import Path
 
 import pytest
@@ -46,13 +47,13 @@ class Port(SimulatedMaestroPort):
     def __init__(self, fault=None):
         super().__init__()
         self.targets = []
-        self.fault = fault
+        self.fault, self.fault_after = fault, 2
 
     def write(self, data):
         super().write(data)
         if data[2] == joint_test.SET_TARGET:
             self.targets.append((data[3], (data[4] | data[5] << 7) / 4))
-            if self.fault and len(self.targets) == 2:
+            if self.fault and len(self.targets) == self.fault_after:
                 self.fault(self)
 
 
@@ -130,3 +131,72 @@ def test_refuses_an_oversized_move():
     with pytest.raises(SystemExit, match="REFUSED"):
         joint_test.run(gpio, port, 4, pause=0, wiggle=300)
     assert gpio.relay == [] and port.targets == []
+
+
+KNEES = {4, 0, 12, 8}
+
+
+def test_knees_open_and_close_together():
+    gpio, port = FakeGPIO(), Port()
+    joint_test.run_knees(gpio, port, scale=0)
+    folded = [(4, 640), (0, 1936), (12, 600), (8, 1933.75)]
+    open_15 = [(4, 750), (0, 1826), (12, 710), (8, 1823.75)]
+    open_30 = [(4, 860), (0, 1716), (12, 820), (8, 1713.75)]
+    off = [(ch, 0) for ch in (4, 0, 12, 8)]
+    assert port.targets == folded + open_15 + folded + open_30 + folded + off
+    assert gpio.relay == [0, 1, 0]
+
+
+def test_knees_move_at_the_same_slow_speed():
+    speeds = {}
+
+    class SpeedPort(Port):
+        def write(self, data):
+            super().write(data)
+            if data[2] == joint_test.SET_SPEED and data[4]:
+                speeds[data[3]] = data[4]
+
+    joint_test.run_knees(FakeGPIO(), SpeedPort(), scale=0)
+    assert speeds == {ch: 4 for ch in KNEES}
+
+
+@pytest.mark.parametrize("after", [2, 7], ids=["while starting", "while moving"])
+@pytest.mark.parametrize(
+    "fault",
+    [wake_another_channel, go_silent, lambda port: os.kill(os.getpid(), signal.SIGTERM)],
+    ids=["another channel wakes", "Maestro goes silent", "SIGTERM"],
+)
+def test_knees_cut_power_and_stop_every_servo_on_trouble(fault, after):
+    gpio, port = FakeGPIO(), Port()
+    port.fault, port.fault_after = fault, after
+    with pytest.raises((SystemExit, RuntimeError)):
+        joint_test.run_knees(gpio, port, scale=0)
+    assert gpio.relay == [0, 1, 0]
+    assert {ch for ch, us in port.targets[-4:] if us == 0} == KNEES
+
+
+def test_refuses_a_step_outside_the_limits():
+    gpio, port = FakeGPIO(), Port()
+    with pytest.raises(SystemExit, match="REFUSED"):
+        joint_test.play(gpio, port, [({4: 500}, 0)], speed=4)
+    assert gpio.relay == [] and port.targets == []
+
+
+def test_refuses_a_jump_between_steps():
+    gpio, port = FakeGPIO(), Port()
+    with pytest.raises(SystemExit, match="REFUSED"):
+        joint_test.play(gpio, port, [({4: 640}, 0), ({4: 1200}, 0)], speed=4)
+    assert gpio.relay == [] and port.targets == []
+
+
+def test_slow_safety_checks_do_not_make_the_run_longer():
+    """On the robot, checking all channels takes about 0.5 s. That once used up the time limit."""
+
+    class SlowPort(Port):
+        def read(self, size=1):
+            time.sleep(0.005)
+            return super().read(size)
+
+    started = time.monotonic()
+    joint_test.play(FakeGPIO(), SlowPort(), [({4: us}, 0.2) for us in (640, 676) * 3], speed=4)
+    assert time.monotonic() - started < 6 * 0.2 + 0.35

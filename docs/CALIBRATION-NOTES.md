@@ -59,22 +59,23 @@ propped up. No jumps or problems were reported. These results replace the joint 
 
 | Channel | Joint | A higher µs moves the leg |
 |---|---|---|
-| 4 | Front left knee | Open (inferred) |
+| 4 | Front left knee | Open |
 | 5 | Front left upper leg | Up (inferred from channel 13) |
 | 6 | Front left shoulder | Down |
-| 0 | Front right knee | Closed (inferred) |
+| 0 | Front right knee | Closed |
 | 1 | Front right upper leg | Down |
 | 2 | Front right shoulder | Up |
 | 12 | Rear left knee | Open |
 | 13 | Rear left upper leg | Up |
 | 14 | Rear left shoulder | Up |
-| 8 | Rear right knee | Closed (inferred) |
+| 8 | Rear right knee | Closed |
 | 9 | Rear right upper leg | Down (inferred from channel 1) |
 | 10 | Rear right shoulder | Down |
 
 - **The config's "top" and "bottom" names were swapped.** What it called top is the knee, and what it
   called bottom is the shoulder. This was the same on all 12 channels.
 - **Left and right are mirrored,** so home angles must be too.
-- The other knee directions are inferred because each knee started folded and could only open.
+- **All four knees opened and closed together,** by about 15° and then 30°, using
+  `tools/joint_test.py` with `knees`. This confirmed all four knee directions.
 - Channel 12 was tested from 600 µs, not its recorded 560, to stay inside its limit.
 - Travel limits are still unverified. These tests only covered a small part of each range.
