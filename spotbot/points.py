@@ -2,6 +2,7 @@
 
 Each joint has a few named points, shared by every pose that uses them.
 """
+import copy
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -63,6 +64,13 @@ class PointFile:
 
     def set_limit_checked(self, letter: str, end: str, checked: bool) -> None:
         self._data[letter]["limits_checked"][end] = checked
+
+    def copy_data(self):
+        """Everything as it is now, for restore_data if a save fails."""
+        return copy.deepcopy(self._data)
+
+    def restore_data(self, data) -> None:
+        self._data = data
 
     def save(self) -> None:
         save_yaml(self.path, self._data)

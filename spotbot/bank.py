@@ -19,7 +19,11 @@ class ServoBank:
         return self.relay.is_active()
 
     def power_on(self) -> None:
-        """Close the relay, but only once every servo is known to be off.
+        self.prepare()
+        self.relay.on()
+
+    def prepare(self) -> None:
+        """Make sure every servo is off, which must come before closing the relay.
 
         Otherwise the Maestro could still hold old targets, and the robot would jump to them.
         """
@@ -30,7 +34,6 @@ class ServoBank:
                 raise NotReady("A servo didn't switch off, so power stays off")
         except OSError as error:
             raise NotReady(f"Maestro did not answer: {error}") from error
-        self.relay.on()
 
     def power_off(self) -> None:
         """Open the relay first, so this works even if the Maestro has gone."""
