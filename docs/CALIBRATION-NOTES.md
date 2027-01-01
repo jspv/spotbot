@@ -81,4 +81,5 @@ propped up. No jumps or problems were reported. These results replace the joint 
 - **Front left knee:** fully folded at **540**, set by eye with `tools/jog.py`. The recorded 640 was
   about 14° short, and so was the old minimum of 592, by about 7°. The minimum is now 540.
 - **Rear left knee:** fully folded at **535**, set the same way. The minimum is now 535 (was 592).
+- **Front right knee:** fully folded at **1916**, set the same way. The maximum is now 1916 (was 1936).
 - Travel limits are still unverified. These tests only covered a small part of each range.

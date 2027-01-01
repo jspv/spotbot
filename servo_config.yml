@@ -42,7 +42,7 @@ G:
   channel: 0
   description: Front-RIGHT-Knee
   designation: S0
-  max_us: 1936
+  max_us: 1916
   min_us: 592
   max_deg: 180.0
   min_deg: 0.0

@@ -139,9 +139,9 @@ KNEES = {4, 0, 12, 8}
 def test_knees_open_and_close_together():
     gpio, port = FakeGPIO(), Port()
     joint_test.run_knees(gpio, port, scale=0)
-    folded = [(4, 540), (0, 1936), (12, 535), (8, 1933.75)]
-    open_15 = [(4, 650), (0, 1826), (12, 645), (8, 1823.75)]
-    open_30 = [(4, 760), (0, 1716), (12, 755), (8, 1713.75)]
+    folded = [(4, 540), (0, 1916), (12, 535), (8, 1933.75)]
+    open_15 = [(4, 650), (0, 1806), (12, 645), (8, 1823.75)]
+    open_30 = [(4, 760), (0, 1696), (12, 755), (8, 1713.75)]
     off = [(ch, 0) for ch in (4, 0, 12, 8)]
     assert port.targets == folded + open_15 + folded + open_30 + folded + off
     assert gpio.relay == [0, 1, 0]
