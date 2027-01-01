@@ -1,0 +1,34 @@
+# Sit, stand and lie down: test script
+
+Approved by the owner on 2027-01-01.
+
+**Why:** the first whole-body movement, and the first time the legs carry weight.
+**What:** `tools/sit_stand.py` goes Resting, Sit, Stand, Resting. Enter starts the next move.
+
+## Goals
+- Sit like a dog: front legs up, rear legs still folded, body pitched up about 25°. Then stand level, then lie down.
+- All four feet stay planted. The body moves smoothly, and joint angles are calculated from it.
+- Space cuts servo power at any moment. The robot then drops. `q` lies down first, then cuts power.
+- The whole path is checked before power comes on: joint limits, foot against shoulder, front leg
+  against rear leg, knees above the floor, balance.
+- `-t` uses the simulator.
+
+Not included: walking, turning, sideways movement, the gyro. The app's own screens don't change.
+
+## Approaches
+1. **Move the body over planted feet** (chosen). Needs leg geometry, which the collision check needs anyway.
+2. Blend between saved poses. Simpler, but the feet would drag with weight on them.
+
+## Geometry
+From the SpotMicroESP32 drawings; the owner confirmed the robot has these dimensions. Hip to knee pivot is
+107 mm along the casing and 30 mm across, knee to foot axis 118.5 mm, foot radius 20 mm, hips 207.5 mm
+apart. The pivot is in front of the casing when it points straight down (inferred from the drawing).
+Legs are treated as 20 mm thick either side, an estimate. Weight is assumed to be midway between the hips.
+
+## Safety
+- It builds on `CalibrationSession`, so it has the same start order, power rules and checks for servos switching
+  off. The app's watchdog releases the relay if the script dies.
+- After 10 idle minutes it lies down before cutting power, instead of dropping.
+- A delay in the program pauses the movement; it never makes the robot catch up.
+- It refuses to start with an unmeasured or repaired joint.
+- Order of first runs: simulator, propped up with the legs free, then on the floor with hands ready.
