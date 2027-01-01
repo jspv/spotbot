@@ -1,6 +1,7 @@
 """Sitting and standing, run against the simulated Maestro with a pretend clock."""
 import math
 import shutil
+from dataclasses import replace
 from itertools import pairwise
 from pathlib import Path as File
 
@@ -26,6 +27,7 @@ from spotbot.motion import (
     BodySession,
     Glide,
     Path,
+    ease,
     plan,
 )
 from spotbot.points import PointFile
@@ -141,14 +143,39 @@ def test_gets_up_from_a_sit_by_leaning_forward_then_raising_the_rear_first(point
     assert rise.body(1) == BODIES["stand"]
 
 
+@pytest.mark.parametrize("weight_behind", [0, 15])
+@pytest.mark.parametrize("start, name", [("stand", name) for name in STANDING])
+def test_momentum_cannot_tip_it_at_any_speed(points, start, name, weight_behind):
+    """It fell over backwards on the robot, leaning back quickly to lift a front foot.
+
+    Works out from the movement itself where its weight seems to be, 50 times a second.
+    """
+    path = Path(start, name, points)
+    for factor in SPEEDS.values():
+        for part, seconds in zip(path.parts, path._lengths(factor)):
+            steps = max(10, round(seconds / 0.02))
+            bodies = [part.body(ease(i / steps)) for i in range(steps + 1)]
+            bodies = [bodies[0], *bodies, bodies[-1]]
+            for before, now, after in zip(bodies, bodies[1:], bodies[2:]):
+                push = [(a - 2 * b + c) * (steps / seconds) ** 2 * (now.height + 20) / 9810
+                        for a, b, c in zip(before.middle(), now.middle(), after.middle())]
+                moved = replace(now, back=now.back + push[0] + weight_behind, side=now.side - push[1])
+                assert moved.balance() > 10, (factor, now)
+
+
+def test_leaves_most_room_behind_when_lifting_a_front_foot():
+    for side in ("left", "right"):
+        assert STANDING[f"lift front {side}"][1].middle()[0] - FOOT_X > 75
+
+
 @pytest.mark.parametrize("start, end", MOVES)
 def test_path_ends_and_speed(points, start, end):
     path = Path(start, end, points)
     end = path.end
-    for place, positions in ((start, path.at(0)), (end, path.at(path.seconds))):
+    for place, positions in ((start, path.at(0)), (end, path.at(path.seconds()))):
         wanted = targets("resting", points) if place == "resting" else BODIES[place].positions(points)
         assert positions == pytest.approx(wanted)
-    steps = [path.at(i * 0.05) for i in range(int(path.seconds / 0.05) + 2)]
+    steps = [path.at(i * 0.05) for i in range(int(path.seconds() / 0.05) + 2)]
     fastest = max(abs(b[k] - a[k]) / 0.05 for a, b in pairwise(steps) for k in a)
     assert fastest <= US_PER_SECOND * 1.01
 
@@ -319,7 +346,7 @@ def test_lifts_only_one_foot_and_leans_away_from_it_first(leg):
     leaning, lifted, lowered = STANDING[f"lift {leg}"]
     assert leaning == lowered and leaning.lift == 0
     assert (lifted.lift, lifted.lifted) == (30, leg)
-    assert lifted.balance() > 50
+    assert lifted.balance() > 45
     assert Body(190, lift=30, lifted=leg).balance() < 25  # it would be close to tipping without leaning
 
 

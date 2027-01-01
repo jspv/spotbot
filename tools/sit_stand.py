@@ -24,12 +24,14 @@ import sys
 import termios
 import time
 import tty
+from pathlib import Path
 
 from spotbot.calibration.session import NotNow
 from spotbot.motion import LEGS, NEXT, SPEEDS, TOUR, BodySession
 from spotbot.spotbot import Spotbot
 
 TICK = 0.02  # seconds
+LOG = Path.home() / "sit_stand.log"  # what the real robot was told to do
 DOING = {"sit": "Sitting", "stand": "Standing up", "resting": "Lying down", TOUR: "Moving the body around",
          **{f"lift {leg}": f"Lifting the {leg} foot" for leg in LEGS}}
 DONE = {"sit": "Sitting.", "stand": "Standing.", "resting": "Lying down."}
@@ -50,6 +52,12 @@ def keyboard(fd):
     finally:
         with contextlib.suppress(termios.error):
             termios.tcsetattr(fd, termios.TCSANOW, saved)
+
+
+def note(text: str) -> None:
+    """Add a line to the log. Never lets a full or broken disk get in the way."""
+    with contextlib.suppress(OSError), LOG.open("a") as log:
+        log.write(f"{time.strftime('%F %T')} {text}\n")
 
 
 def read_keys(fd, timeout) -> bytes | None:
@@ -103,9 +111,10 @@ def press(session, keys: bytes) -> str | None:
     return None
 
 
-def run(session, fd) -> None:
+def run(session, fd, log=lambda text: None) -> None:
     """Move until power is cut, for whatever reason."""
-    shown = took = None
+    shown = took = heading = None
+    log("power on")
     session.feet_lifted = 0
     session.power_on(time.monotonic())
     due = time.monotonic()
@@ -113,10 +122,17 @@ def run(session, fd) -> None:
         session.tick(time.monotonic())
         if session.phase == "cut":
             session.tick(time.monotonic())  # tells every servo to stop
+            log(f"power off: {session.cut_reason}")
             return
         if session.took != took:
             took = session.took
-            print("That took {:.1f} s, planned {:.1f} s".format(*took), flush=True)
+            line = "That took {:.1f} s, planned {:.1f} s".format(*took)
+            print(line, flush=True)
+            log(line)
+        if session.heading != heading:
+            heading = session.heading
+            if heading:
+                log(f"{heading}, speed {session.speed}")
         text = status(session)
         if text and text != shown:
             print(text, flush=True)
@@ -152,7 +168,7 @@ def main() -> None:
         if input("Press Enter to switch servo power on, or type n to cancel: ").strip():
             sys.exit("Cancelled. Nothing moved.")
         with keyboard(sys.stdin.fileno()):
-            run(session, sys.stdin.fileno())
+            run(session, sys.stdin.fileno(), (lambda text: None) if simulate else note)
         print(f"{session.cut_reason}. Servo power is off.")
     except NotNow as error:
         sys.exit(str(error))

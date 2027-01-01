@@ -43,6 +43,13 @@ It worked propped up and on the floor. The owner asked for:
 ## Standing moves
 The step before walking, asked for by the owner once sitting and standing worked. While standing:
 - `b` moves the body forward, back, left, right, down and up, with all feet planted.
-- `f` leans 40 mm away from one foot each way, lifts it 30 mm and puts it back. That leaves about 57 mm of
-  balance margin on the other three. It assumes the weight is in the middle of the body.
+- `f` leans away from one foot, lifts it 30 mm and puts it back. That leaves at least 50 mm of balance margin on
+  the other three. It assumes the weight is in the middle of the body.
 - The collision check still looks from the side only, so it doesn't allow for legs at different sideways angles.
+
+**The fall.** On the floor at speed 4, all four feet lifted the first time. The second time, the robot fell over
+backwards while leaning to lift a front foot. Speed only limited the joints, and by calculation momentum
+left just 9 to 14 mm of margin at that speed. Since then:
+- Moves are slowed so that momentum never uses more than 15 mm of margin.
+- For a front foot it leans back 25 mm instead of 40, and sideways 45 mm.
+- On the robot, `~/sit_stand.log` records each move, its speed and how long it took.

@@ -28,7 +28,9 @@ LONGEST_STEP = 0.06  # seconds of movement in one go, however late we are
 SAMPLES = 60  # places checked along each part of a path. The Pi needs a while for each.
 ROUNDING = 1  # us; limits are rounded to whole numbers
 KNEE_FLOOR = 15  # mm from the knee pivot down to the floor, at least
-BALANCE = 25  # mm from the middle of the body to the nearest foot, at least
+BALANCE = 25  # mm from the middle of the body to the edge of the area between the feet, at least
+MOMENTUM = 15  # mm of that which starting and stopping may use up, at most, whatever the speed
+GRAVITY = 9810  # mm per second, per second
 
 
 LEGS = ("front left", "front right", "rear left", "rear right")
@@ -110,14 +112,18 @@ BODIES = {"sit": Body(98, pitch=34, back=36), "stand": Body(190)}
 LEAN = Body(111, pitch=-2, back=-25)
 RISE = Body(190, pitch=-30, back=-70)
 TOUR = "tour"  # every direction the body can move in while standing, feet planted
-LEAN_AWAY, LIFT = 40, 30  # mm: how far to lean away from a foot, each way, and how far to lift it
+LIFT = 30  # mm
+# mm to lean away from a foot before lifting it: along the robot, and sideways. Less far back for a front
+# foot, because the robot has fallen over backwards.
+LEAN_AWAY = {"front": (25, 45), "rear": (40, 40)}
 
 
 def _lift_foot(leg: str) -> list[Body]:
     """Lean until the other three feet carry the weight, then lift this one and put it back."""
     stand = BODIES["stand"]
-    away_back = LEAN_AWAY if leg.startswith("front") else -LEAN_AWAY
-    away_side = -LEAN_AWAY if leg.endswith("left") else LEAN_AWAY
+    along, sideways = LEAN_AWAY[leg.split()[0]]
+    away_back = along if leg.startswith("front") else -along
+    away_side = -sideways if leg.endswith("left") else sideways
     # the middle of the feet is FOOT_X ahead of the middle of the body
     leaning = Body(stand.height, back=away_back - FOOT_X, side=away_side)
     return [leaning, replace(leaning, lift=LIFT, lifted=leg), leaning]
@@ -145,6 +151,22 @@ class Glide:
 
     def at(self, fraction: float) -> dict[str, float]:
         return self.body(fraction).positions(self.points)
+
+
+    def least_seconds(self) -> float:
+        """The quickest this can be without momentum using more than MOMENTUM of the balance.
+
+        Starting or stopping acts as if the weight had moved by its height x acceleration / gravity.
+        """
+        spots = []
+        for i in range(SAMPLES + 1):
+            body = self.body(ease(i / SAMPLES))
+            high = FOOT + body.height + math.sin(math.radians(body.pitch)) * HIPS / 2
+            spots.append((*body.middle(), high))
+        spots = [spots[1], *spots, spots[-2]]  # it's still before and after, which mirrors like this
+        most = max(z * math.hypot(a[0] - 2 * x + b[0], a[1] - 2 * y + b[1])
+                   for a, (x, y, z), b in zip(spots, spots[1:], spots[2:])) * SAMPLES**2
+        return math.sqrt(most / (GRAVITY * MOMENTUM))
 
 
 class Blend:
@@ -183,18 +205,24 @@ class Path:
         if end == RESTING:
             self.parts.append(Blend(crouch, resting))
         self._samples = [[part.at(ease(i / SAMPLES)) for i in range(SAMPLES + 1)] for part in self.parts]
-        # slow enough that the fastest joint, at its fastest, keeps to the speed
-        self._seconds = [
+        # slow enough that the fastest joint, at its fastest, keeps to speed 1
+        self._joint_seconds = [
             max(abs(b[k] - a[k]) for a, b in pairwise(samples) for k in a) * SAMPLES / US_PER_SECOND
             for samples in self._samples
         ]
 
-    @property
-    def seconds(self) -> float:
-        return sum(self._seconds)
+        # and never so quick that momentum tips the robot over
+        self._least_seconds = [part.least_seconds() if isinstance(part, Glide) else 0 for part in self.parts]
 
-    def at(self, seconds: float) -> dict[str, float]:
-        for part, length in zip(self.parts, self._seconds):
+    def _lengths(self, factor: float) -> list[float]:
+        return [max(joints / factor, least) for joints, least in zip(self._joint_seconds, self._least_seconds)]
+
+    def seconds(self, factor: float = 1) -> float:
+        """How long it takes, at this many times speed 1."""
+        return sum(self._lengths(factor))
+
+    def at(self, seconds: float, factor: float = 1) -> dict[str, float]:
+        for part, length in zip(self.parts, self._lengths(factor)):
             if seconds < length:
                 return part.at(ease(seconds / length))
             seconds -= length
@@ -331,17 +359,17 @@ class BodySession(CalibrationSession):
         if self._path is None:
             return super()._advance(now)
         if self._last_step is not None:
-            self._travelled += min(now - self._last_step, LONGEST_STEP) * self._factor
+            self._travelled += min(now - self._last_step, LONGEST_STEP)
             self._elapsed += now - self._last_step
         self._last_step = now
         sends = []
-        for letter, us in self._path.at(self._travelled).items():
+        for letter, us in self._path.at(self._travelled, self._factor).items():
             us = round(us * 4) / 4  # all the Maestro can do
             if us != self._commanded[letter]:
                 self._set(letter, us)
                 sends.append((letter, us))
-        if self._travelled >= self._path.seconds:
-            self.took = self._elapsed, self._path.seconds / self._factor
+        if self._travelled >= self._path.seconds(self._factor):
+            self.took = self._elapsed, self._path.seconds(self._factor)
             self.place, self._path = self._path.end, None
             self._arrived()
         return sends

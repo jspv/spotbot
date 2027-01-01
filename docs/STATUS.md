@@ -54,6 +54,10 @@ Since then, the robot has carried its own weight: see below.
 - **The full sit, leaning forward to stand, and the higher stand,** on the floor at speed 5, the fastest. The
   shared power supply coped.
 
+- **Lifting each foot in turn,** on the floor at speed 4. It worked once, then the robot fell over backwards.
+- All of this was on corded power, **without a battery.** A battery will add weight and move the balance, so
+  start again slowly once it's fitted.
+
 ## Checked on the Pi with servo power off, 2027-01-01
 
 - The app starts in about 10 s over SSH and uses about 25 MB of memory.
@@ -75,7 +79,8 @@ Since then, the robot has carried its own weight: see below.
 
 ## Next steps
 
-1. Try the standing moves in `tools/sit_stand.py` on the robot: moving the body, and lifting one foot.
+1. Try lifting feet again in `tools/sit_stand.py`. At speed 4 the robot fell over backwards once; momentum is
+   now limited, but that hasn't been tried on the robot.
 2. Use the leg-collision check in the app.
 3. Then walking.
 
