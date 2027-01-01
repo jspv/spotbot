@@ -78,4 +78,6 @@ propped up. No jumps or problems were reported. These results replace the joint 
 - **All four knees opened and closed together,** by about 15° and then 30°, using
   `tools/joint_test.py` with `knees`. This confirmed all four knee directions.
 - Channel 12 was tested from 600 µs, not its recorded 560, to stay inside its limit.
+- **Front left knee:** at its old minimum of 592 it still wasn't fully folded, so the minimum is
+  temporarily 540 to find where it touches. The final limit should stop just short of that.
 - Travel limits are still unverified. These tests only covered a small part of each range.
