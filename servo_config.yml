@@ -82,7 +82,7 @@ D:
   description: Rear-LEFT-Knee
   designation: S0
   max_us: 1936
-  min_us: 500
+  min_us: 535
   max_deg: 180.0
   min_deg: 0.0
   home_deg: 90.0

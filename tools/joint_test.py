@@ -19,10 +19,10 @@ MAX_MOVE = 240                            # largest step between positions, in u
 KNEES = (4, 0, 12, 8)
 SET_TARGET, SET_SPEED, GET_POSITION, GET_ERRORS = 0x04, 0x07, 0x10, 0x21
 # channel: (starting position, config min, config max), all in us. Starts are the recorded down
-# pose, except 4: measured on 2026-12-31, and 12: recorded at 560, below its limit.
+# pose, except 4 and 12: measured on 2026-12-31.
 JOINTS = {4: (540, 540, 1936), 5: (1772.75, 672, 1936), 6: (1269, 896, 1760),
           0: (1936, 592, 1936), 1: (843.75, 672, 1936), 2: (1232.75, 896, 1760),
-          12: (600, 500, 1936), 13: (1696.75, 672, 1936), 14: (1168.25, 896, 1760),
+          12: (535, 535, 1936), 13: (1696.75, 672, 1936), 14: (1168.25, 896, 1760),
           8: (1933.75, 592, 1936), 9: (890.75, 672, 1936), 10: (1295.25, 896, 1760)}
 
 def send(port, *cmd):

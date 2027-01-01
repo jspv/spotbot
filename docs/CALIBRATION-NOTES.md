@@ -39,7 +39,7 @@ name" is what that file called the joint before it was corrected on 2026-12-31.
    and 60° on the right. The config uses 120° for all four. The SpotMicroESP32 assembly guide also
    has the upper legs at 120° or 60° when standing, depending on the leg, and the lower legs at 90°.
 3. **Is the minimum for D right?** Its recorded down position, 560, is below the limit of 592, so
-   the app would now stop at 592.
+   the app would now stop at 592. **Answered: it was too high. Now 535.**
 4. **What are the safe limits for each joint,** with the legs attached?
 
 ## Converting angles to µs
@@ -80,4 +80,5 @@ propped up. No jumps or problems were reported. These results replace the joint 
 - Channel 12 was tested from 600 µs, not its recorded 560, to stay inside its limit.
 - **Front left knee:** fully folded at **540**, set by eye with `tools/jog.py`. The recorded 640 was
   about 14° short, and so was the old minimum of 592, by about 7°. The minimum is now 540.
+- **Rear left knee:** fully folded at **535**, set the same way. The minimum is now 535 (was 592).
 - Travel limits are still unverified. These tests only covered a small part of each range.
