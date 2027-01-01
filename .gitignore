@@ -132,3 +132,4 @@ textual.log
 old/
 repo/
 .venv313/
+*.yml.bak

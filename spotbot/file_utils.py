@@ -4,6 +4,7 @@ from datetime import datetime
 import serial
 import sys
 from . import Servos
+from .files import save_yaml
 
 
 class ConfigFile(object):
@@ -127,7 +128,7 @@ class ServoConfiFile(object):
                         error="_deg entries need to be between 0.0 and 180.0",
                     ),
                     "angle1_us": And(
-                        int,
+                        Or(int, float),
                         lambda n: 300 <= n <= 3000,
                         error="_us entries need to be between 300 and 3000",
                     ),
@@ -137,7 +138,7 @@ class ServoConfiFile(object):
                         error="_deg entries need to be between 0.0 and 180.0",
                     ),
                     "angle2_us": And(
-                        int,
+                        Or(int, float),
                         lambda n: 300 <= n <= 3000,
                         error="_us entries need to be between 300 and 3000",
                     ),
@@ -180,7 +181,6 @@ class ServoConfiFile(object):
         return servos
 
     def save(self) -> None:
-        yaml = YAML()
         now = datetime.now().replace(microsecond=0)
 
         self.config.yaml_set_start_comment(
@@ -206,5 +206,4 @@ class ServoConfiFile(object):
                 self.config[servo.lettermap][attr] = getattr(servo, attr)
 
         # write the config
-        with open(self.configfile, "w") as fd:
-            yaml.dump(self.config, fd)
+        save_yaml(self.configfile, self.config)

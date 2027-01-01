@@ -1,5 +1,4 @@
 import re
-from typing import Any
 
 
 class Servo(object):
@@ -104,11 +103,6 @@ class Servo(object):
 
         self.description = description
         self.designation = designation
-        self.scale = abs(self.max_deg - self.min_deg) / abs(self.max_us - self.min_us)
-        self.zeropoint = self.min_us - (self.min_deg / self.scale)
-        print(
-            f"Servo {self.lettermap} has scale of {self.scale} and zero of {self.zeropoint}"
-        )
 
     @property
     def position_us(self) -> int:
@@ -118,15 +112,31 @@ class Servo(object):
     def position_us(self, value: int):
         self.servo_ctl.set_target_us(self.channel, value)
 
+    def us_to_deg(self, us: float) -> float | None:
+        """Convert using the line through the two measured points, if there are two."""
+        if self.angle1_us == self.angle2_us:
+            return None
+        scale = (self.angle2_deg - self.angle1_deg) / (self.angle2_us - self.angle1_us)
+        return self.angle1_deg + (us - self.angle1_us) * scale
+
+    def deg_to_us(self, deg: float) -> float | None:
+        if self.angle1_us == self.angle2_us or self.angle1_deg == self.angle2_deg:
+            return None
+        scale = (self.angle2_us - self.angle1_us) / (self.angle2_deg - self.angle1_deg)
+        return self.angle1_us + (deg - self.angle1_deg) * scale
+
     @property
-    def position_angle(self) -> float:
-        # todo
-        return 123.4
+    def position_angle(self) -> float | None:
+        """Angle in degrees, or None if the servo is off or not calibrated."""
+        us = self.position_us
+        return self.us_to_deg(us) if us else None
 
     @position_angle.setter
     def position_angle(self, value: float):
-        # todo
-        pass
+        us = self.deg_to_us(value)
+        if us is None:
+            raise ValueError(f"Servo {self.lettermap} has no measured angles yet")
+        self.position_us = us
 
     def stop(self) -> None:
         self.servo_ctl.stop_channel(self.channel)

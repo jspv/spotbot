@@ -2,7 +2,7 @@ servoboard: "servo_maestro"
 serial_settings:
   tty: "/dev/ttyS0"
   baudrate: 115200
-  timeout: null
+  timeout: 0.5
 # if not using a relay, comment out the following
 relay_settings:
   gpio: 27
