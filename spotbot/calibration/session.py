@@ -13,7 +13,7 @@ from itertools import cycle
 
 from ..bank import NotReady, ServoBank, too_far_ahead
 from .joints import JOINTS, US_PER_DEGREE
-from .poses import POSES, duration, interpolate, route, targets
+from .poses import MEASURED_POSES, POSES, duration, interpolate, route, targets
 from .results import (ABSOLUTE_US, REPAIRED, allowed, apply_scale, apply_shift, folded_angle,
                       refit_advice, snap, suggest_limits)
 
@@ -22,6 +22,7 @@ MOVE_SPEED = 6  # 150 us per second: just faster than our own moves, so servos k
 RELAY_SETTLE, START_GAP = 0.6, 0.5  # seconds
 IDLE_LIMIT, IDLE_WARNING = 600, 30  # seconds
 STOP_SHORT, KNEE_START = 10, 3  # degrees
+LIMIT_MARGIN = 2  # degrees a limit should leave beyond every pose
 STANDSTILL = 0.25  # seconds without movement before we believe a servo has stopped
 CLOSE_ENOUGH = 0.3  # us; the Maestro works in quarters
 
@@ -48,6 +49,20 @@ class LimitCheck:
     goal: float
     poses: list[str]  # still to check from
     result: float | None = None
+    total: int = 1
+
+    @property
+    def number(self) -> int:
+        return self.total - len(self.poses) + 1
+
+    @property
+    def longer(self) -> bool:
+        """Is this end the joint's longest pulse?"""
+        return (self.end == "high") == (JOINTS[self.letter].sign > 0)
+
+    def tighter(self, us: float) -> float:
+        """This position, or the one from the previous check if that is tighter."""
+        return us if self.result is None else (min if self.longer else max)(us, self.result)
 
 
 @dataclass
@@ -254,7 +269,7 @@ class CalibrationSession:
             goal = high if (end == "high") == (joint.sign > 0) else low
             for pose in poses:
                 self._check_route(pose)
-            self.limit = LimitCheck(letter, end, goal, poses)
+            self.limit = LimitCheck(letter, end, goal, poses, total=len(poses))
             self._sweep()
 
     def halt(self) -> None:
@@ -264,6 +279,26 @@ class CalibrationSession:
                 self._moves.clear()
                 self._phase = "holding"
 
+    @property
+    def limit_reached(self) -> bool:
+        """Did the limit check go all the way, rather than being stopped?"""
+        with self._lock:
+            check = self.limit
+            return bool(check) and abs(self.reported[check.letter] - check.goal) <= CLOSE_ENOUGH
+
+    def poses_cut_off(self) -> list[str]:
+        """Poses this joint couldn't reach, or only just, if its limit were saved here."""
+        with self._lock:
+            if not self.limit:
+                return []
+            check, joint = self.limit, JOINTS[self.limit.letter]
+            result, side = check.tighter(self.reported[check.letter]), 1 if check.longer else -1
+            return [
+                POSES[key].title for key in MEASURED_POSES
+                if (result - self.points.get(check.letter, POSES[key].point_name(joint)).us) * side
+                < LIMIT_MARGIN * US_PER_DEGREE
+            ]
+
     def snap_limit(self) -> None:
         """Keep this end of the travel, or the tighter one if it is checked from two poses."""
         with self._lock:
@@ -271,16 +306,13 @@ class CalibrationSession:
             if not self.limit:
                 raise NotNow("No limit is being checked")
             self._must_be_settled()
-            check, joint = self.limit, JOINTS[self.limit.letter]
-            upwards = (check.end == "high") == (joint.sign > 0)  # the limit is the longest pulse
-            tighter = min if upwards else max
-            here = self.reported[check.letter]
-            result = here if check.result is None else tighter(check.result, here)
+            check = self.limit
+            result = check.tighter(self.reported[check.letter])
             if len(check.poses) == 1:
                 servo = self.bank.servos[check.letter]
 
                 def change():
-                    if upwards:
+                    if check.longer:
                         servo.max_us = math.floor(result)
                     else:
                         servo.min_us = math.ceil(result)

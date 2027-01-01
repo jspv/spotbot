@@ -493,6 +493,45 @@ def test_shoulder_inward_limit_keeps_the_tighter_result(rig):
     assert rig.us("C") == 1259
 
 
+def test_limit_that_stops_short_of_a_pose_is_noticed(rig):
+    rig.start()
+    rig.measure_everything()
+    rig.session.check_limit("B")
+    rig.until("checking")
+    rig.run(3)  # about a fifth of the way: nowhere near straight down
+    rig.session.halt()
+    rig.run(2)
+    assert rig.session.poses_cut_off() == ["TALL"]
+    rig.session.cancel_limit()
+    rig.until("holding")
+    rig.session.check_limit("B")
+    rig.until("checking")
+    rig.until("holding")
+    rig.run(2)
+    assert rig.session.poses_cut_off() == []  # 135 degrees, well past straight down
+
+
+def test_limit_saved_with_the_leg_put_back_straight_is_noticed(rig):
+    rig.start()
+    rig.measure_everything()
+    rig.session.check_limit("C")
+    rig.until("checking")
+    rig.until("holding")
+    rig.run(2)
+    assert rig.session.poses_cut_off() == []
+    assert (rig.session.limit.number, rig.session.limit.total) == (1, 2)
+    rig.session.snap_limit()
+    rig.until("checking")
+    rig.until("holding")
+    rig.run(2)
+    assert (rig.session.limit.number, rig.session.limit.total) == (2, 2)
+    for _ in range(8):  # what happened on the robot: straightened, as for the Tall pose
+        rig.session.adjust("C", -20)
+        rig.run(1)
+    assert rig.us("C") == 1259
+    assert rig.session.poses_cut_off() == ["RESTING", "SHINS DOWN", "TALL"]
+
+
 def test_cancelling_a_limit_check_puts_the_joint_back(rig, points):
     rig.start()
     rig.measure_everything()

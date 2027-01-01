@@ -22,6 +22,19 @@ def fast(monkeypatch):
     monkeypatch.setattr(calibrate, "today", lambda: "2027-01-02")
 
 
+class Clock:
+    """Time at an adjustable speed, for watching something that is over quickly."""
+
+    def __init__(self):
+        self.speed, self.now, self.seen = 50, 0.0, time.monotonic()
+
+    def __call__(self):
+        seen = time.monotonic()
+        self.now += max(0.0, seen - self.seen) * self.speed
+        self.seen = seen
+        return self.now
+
+
 @pytest.fixture
 def opened(app):
     """The app, already on the calibration screen."""
@@ -275,8 +288,61 @@ async def test_limits_list_and_check(opened, configs):
         await press(pilot, "down")  # any key stops it
         assert session.phase == "holding" and screen(opened).cursor == (0, 1)
         await press(pilot, "enter")
+        await wait_for(pilot, lambda: isinstance(opened.screen, ConfirmScreen))
+        assert "TALL" in opened.screen.question  # stopped far too soon
+        await press(pilot, "n")
+        assert session.limit and not opened.points.limit_checked("B", "high")
+        await press(pilot, "enter")
+        await wait_for(pilot, lambda: isinstance(opened.screen, ConfirmScreen))
+        await press(pilot, "y")
         await wait_for(pilot, lambda: session.limit is None)
     assert PointFile(configs / "pose_config.yml").limit_checked("B", "high")
+
+
+async def test_limit_check_has_its_own_instructions(opened, configs, monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(calibrate, "clock", clock)
+    opened.points.set("C", "out", 1044.25, "2027-01-02")
+    async with opened.run_test(size=SIZE, notifications=True) as pilot:
+        await power_on(pilot)
+        await press(pilot, "l")
+        number = next(i for i, item in enumerate(opened.screen.items, 1) if "left shoulder" in item.label
+                      and "Front" in item.label)
+        clock.speed = 2
+        await press(pilot, str(number))
+        session = screen(opened).session
+        await wait_for(pilot, lambda: session.phase == "checking")
+        assert "Limit check: Front left shoulder" in text(opened, "#title")
+        assert "Pose" not in text(opened, "#title")
+        assert "Check 1 of 2, leg folded" in text(opened, "#instruction")
+        assert "before it touches" in text(opened, "#message")
+        await wait_for(pilot, lambda: session.phase == "holding")
+        assert "as far as this check goes" in text(opened, "#message")
+        await press(pilot, "enter")
+        clock.speed = 50
+        await wait_for(pilot, lambda: session.limit.number == 2)
+        assert "Check 2 of 2, leg extended" in text(opened, "#instruction")
+        await wait_for(pilot, lambda: session.phase == "holding")
+        assert "plumb" not in text(opened, "#instruction")
+        assert "Don't straighten" in text(opened, "#instruction")
+        assert screen(opened).query_one("#help").region.bottom <= SIZE[1]
+        await press(pilot, "enter")
+        await wait_for(pilot, lambda: session.limit is None and session.phase == "holding")
+        assert "plumb" in text(opened, "#instruction")  # an ordinary pose again
+    assert PointFile(configs / "pose_config.yml").limit_checked("C", "low")
+
+
+async def test_cut_during_a_limit_check_ends_its_instructions(opened):
+    opened.points.set("B", "down", 1083.25, "2027-01-02")
+    async with opened.run_test(size=SIZE) as pilot:
+        await power_on(pilot)
+        await press(pilot, "l", "1")
+        session = screen(opened).session
+        await wait_for(pilot, lambda: session.phase == "checking")
+        await press(pilot, "space")
+        await wait_for(pilot, lambda: session.stopped)
+        assert "POWER CUT" in text(opened, "#title") and "Limit check" not in text(opened, "#title")
+        assert "How far" not in text(opened, "#instruction")
 
 
 async def test_keys_respond_while_serial_is_slow(opened):

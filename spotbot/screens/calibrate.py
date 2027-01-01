@@ -45,6 +45,15 @@ def _joint_name(letter: str) -> str:
     return f"{joint.leg.capitalize()} {_NAMES[joint.kind]}"
 
 
+def _limit_instruction(limit) -> str:
+    name = _joint_name(limit.letter).lower()
+    if JOINTS[limit.letter].kind == "upper":
+        return f"How far forward can the {name} swing? Watch the foot and shoulder."
+    leg = "extended" if limit.number == 2 else "folded"
+    return (f"Check {limit.number} of {limit.total}, leg {leg}: how far in can it tilt? "
+            "Don't straighten it.")
+
+
 class CalibrateScreen(Screen):
     """Move the robot through its key poses, correct any joint, and save the result."""
 
@@ -137,8 +146,11 @@ class CalibrateScreen(Screen):
                 return
         pose = POSES[session.pose]
         number = f"Pose {MEASURED_POSES.index(pose.key) + 1} of 4: " if pose.key in MEASURED_POSES else ""
-        self._put("title", f"Calibrate   {number}{pose.title:<20} {_PHASES[phase]}")
-        self._put("instruction", pose.instruction, layout=True)
+        heading, instruction = f"{number}{pose.title:<20}", pose.instruction
+        if (limit := session.limit) and self.live:
+            heading, instruction = f"Limit check: {_joint_name(limit.letter)}", _limit_instruction(limit)
+        self._put("title", f"Calibrate   {heading} {_PHASES[phase]}")
+        self._put("instruction", instruction, layout=True)
         for letter in JOINTS:
             cell = self._put(f"joint-{letter}", self._describe(letter))
             cell.set_class(letter == self._letter, "chosen")
@@ -180,7 +192,13 @@ class CalibrateScreen(Screen):
             return f"{session.cut_reason}. Fold the legs into Resting before turning power on again."
         letter, joint = self._letter, JOINTS[self._letter]
         if session.limit:
-            return f"Checking how far {_joint_name(session.limit.letter).lower()} can go. Watch for contact."
+            if session.phase == "moving":
+                return "Getting into position."
+            if session.phase == "checking":
+                return "Press any arrow key just before it touches anything."
+            if session.limit_reached:
+                return "This is as far as this check goes. If nothing touches, press Enter."
+            return "Leave a gap of 2-3 mm to anything it could touch, then press Enter."
         name = POSES[session.pose].point_name(joint)
         shared = [POSES[key].title for key in MEASURED_POSES
                   if key != session.pose and POSES[key].point_name(joint) == name]
@@ -221,7 +239,7 @@ class CalibrateScreen(Screen):
         if not self.live:
             await self._power_on()
         elif self.session.limit:
-            await self._try(self.session.snap_limit)
+            await self._snap_limit()
         elif await self._snap():
             following = (MEASURED_POSES.index(self.session.pose) + 1) % len(MEASURED_POSES)
             if await self._try(lambda: self.session.go(MEASURED_POSES[following])) and not following:
@@ -295,6 +313,17 @@ class CalibrateScreen(Screen):
             question += f"\nRepaired {', '.join(others)} may jump by up to 14°."
         if await self.app.push_screen_wait(ConfirmScreen(question)):
             await self._try(lambda: self.session.power_on(clock()))
+
+    async def _snap_limit(self) -> None:
+        limit, poses = self.session.limit, self.session.poses_cut_off()
+        if limit and poses:
+            name = _joint_name(limit.letter).lower()
+            question = (f"This limit stops the {name} before, or only just at,\n"
+                        f"its position in {', '.join(poses)}.\n"
+                        "Save it only if something really touches here. Save it?")
+            if not await self.app.push_screen_wait(ConfirmScreen(question)):
+                return
+        await self._try(self.session.snap_limit)
 
     async def _snap(self) -> bool:
         results = []

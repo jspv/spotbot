@@ -82,6 +82,9 @@ travel, and fold them into Resting. Then press `.` and `C`.
    any pose.
 4. Afterwards, `l` checks how far the upper legs go forwards and the shoulders go inwards. The leg moves
    slowly, and **any key stops it**. Back off if it touches anything, then press `Enter` to save.
+   Upper legs are checked with the knee folded, when the foot reaches the shoulder soonest. Shoulders are
+   checked twice, leg folded and then extended: leave the leg tilted in both times. The app stops at 15°
+   inwards, and asks before saving a limit that would keep the joint from one of its poses.
 5. `q` returns to Resting and turns servo power off.
 
 **Space cuts servo power at once,** whatever is on screen. The legs then drop. Power also goes off if the
