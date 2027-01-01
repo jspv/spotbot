@@ -69,7 +69,10 @@ Unfinished features:
    servo, not the config's home angles.
 2. Fix keyboard control and the startup hang, in the simulator.
 3. With someone at the robot, measure a second known angle for each joint, such as the knee at 90°, to
-   convert degrees to µs. Then try a slow stand-up motion with the body propped up.
+   convert degrees to µs.
+   **Start here next time:** make a version of `tools/jog.py` that powers a whole leg, with up and down for
+   the upper leg, left and right for the knee, and small or large steps. Use it to set a standing pose on
+   the front left leg, mirror that to the others, then stand up and sit down slowly with the body propped up.
 4. Finish angle mode, homing and saving, then start on poses and walking.
 
 ## To do: reprogram the Maestro
