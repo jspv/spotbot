@@ -11,6 +11,7 @@ Edited by Justin Peavey - June 2022 to support UART
 These functions provide access to many of the Maestro's capabilities using the Pololu serial protocol.
 """
 
+from contextlib import suppress
 from functools import wraps
 from sysconfig import get_python_version
 from typing import Mapping, MutableSequence, Union
@@ -155,7 +156,10 @@ class ServoController:
         return serial.Serial(**settings)
 
     def __del__(self):
-        self.close()
+        # the port may have failed to open, or already be gone
+        if hasattr(self, "_closed"):
+            with suppress(OSError):
+                self.close()
 
     def __enter__(self):
         return self
@@ -428,8 +432,7 @@ class ServoController:
         :raises TimeoutError: Connection timed out.
         """
         self.send_cmd(bytes((self.SerialCommands.GET_POSITION, chan)))
-        lsb = ord(self._port.read())
-        msb = ord(self._port.read())
+        lsb, msb = self._read(2)
         return (msb << 8) | lsb
 
     def get_position_us(self, chan: int):

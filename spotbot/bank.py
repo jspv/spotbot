@@ -1,0 +1,65 @@
+"""The rules for powering and moving the servos, in one place."""
+from contextlib import suppress
+
+from .points import PointFile, resting_us
+
+SPEED = 4  # Maestro units: 100 us, or about 14 degrees, per second
+
+
+class NotReady(Exception):
+    """The servo can't be powered or started yet; the message says why."""
+
+
+class ServoBank:
+    def __init__(self, servos: dict, ctl, relay, points: PointFile) -> None:
+        self.servos, self.ctl, self.relay, self.points = servos, ctl, relay, points
+
+    @property
+    def powered(self) -> bool:
+        return self.relay.is_active()
+
+    def power_on(self) -> None:
+        """Close the relay, but only once every servo is known to be off.
+
+        Otherwise the Maestro could still hold old targets, and the robot would jump to them.
+        """
+        try:
+            for servo in self.servos.values():
+                servo.stop()
+            if any(servo.position_us for servo in self.servos.values()):
+                raise NotReady("A servo didn't switch off, so power stays off")
+        except OSError as error:
+            raise NotReady(f"Maestro did not answer: {error}") from error
+        self.relay.on()
+
+    def power_off(self) -> None:
+        """Open the relay first, so this works even if the Maestro has gone."""
+        self.relay.off()
+        for servo in self.servos.values():
+            with suppress(OSError):
+                servo.stop()
+
+    def start(self, letter: str) -> None:
+        """Start a servo that is off, at its Resting position. The first move is at full speed."""
+        servo = self.servos[letter]
+        if not self.powered:
+            raise NotReady("Servo power is off")
+        if servo.position_us:
+            return
+        target = resting_us(self.points, servo)
+        if target is None:
+            raise NotReady(f"Servo {letter} has no saved Resting position")
+        self.ctl.set_speed(servo.channel, SPEED)
+        servo.position_us = target
+
+    def stop(self, letter: str) -> None:
+        self.servos[letter].stop()
+
+    def nudge(self, letter: str, us: float) -> bool:
+        """Move a running servo by this much. Returns False, without moving, if it is off."""
+        servo = self.servos[letter]
+        if not servo.position_us:
+            return False
+        # from where it is going, not where it is, so quick presses add up
+        servo.position_us = self.ctl.targets_us[servo.channel] + us
+        return True
