@@ -61,15 +61,18 @@ Run these from the top of the repo, because the config files are found relative 
 | `.` | Main menu |
 | `\` | Turn servo power on (asks first) or off |
 | `q` | Quit (asks first) |
+| `A`–`L` | Select a servo |
 | `m` | Select several servos at once |
-| `A`–`L` | Select a servo (*broken*) |
-| Up / Down | Move the selected servos (*broken*) |
-| `0` | Switch the selected servos off (*broken*) |
-| `=` | Home all servos (*not connected*) |
+| `=` | Start the selected servos, or all of them, at Resting (asks first) |
+| Up / Down | Move the selected servos. A servo that is off doesn't move. |
+| `0` | Switch the selected servos off |
+
+Servos can jump as they start, so fold the legs into the Resting pose first.
 
 ## Configuration
 
 - `config.yml`: controller type, serial port, relay pin and the names of the other config files.
+- `pose_config.yml`: joint positions measured on the robot, including the Resting pose.
 - `servo_config.yml`: each servo's channel, travel limits (`min_us`, `max_us`) and angles.
 
 The driver keeps every position within `min_us` and `max_us`. A position of 0 means
@@ -79,13 +82,16 @@ The driver keeps every position within `min_us` and `max_us`. A position of 0 me
 
 | Path | Purpose |
 |---|---|
-| `spotbot/spotbot.py` | The app: startup, key bindings and actions |
-| `spotbot/Widgets/` | Servo table, menu, dialog and status bar |
-| `spotbot/Servos.py` | One servo and its settings |
+| `spotbot/spotbot.py` | Starts the app: settings and hardware connection |
+| `spotbot/screens/` | The main screen, menu and questions |
+| `spotbot/Widgets/servo_table.py` | The servo table |
+| `spotbot/bank.py` | The rules for powering, starting and moving servos |
+| `spotbot/points.py` | Joint positions measured on the robot |
+| `spotbot/Servos.py` | One servo, its settings and its angles |
 | `spotbot/Servo/servo_maestro.py` | Maestro driver, including the travel limits |
 | `spotbot/simulation.py` | Simulated Maestro and relay for test mode |
 | `spotbot/GPIO.py` | The real relay |
-| `spotbot/file_utils.py` | Loads, checks and saves the config files |
+| `spotbot/file_utils.py`, `spotbot/files.py` | Load, check and safely save the config files |
 | `tools/joint_test.py` | Moves one joint, or all four knees, upper legs or shoulders, **of the real robot**, with safety checks |
 | `tools/jog.py` | Moves one joint **of the real robot** with the arrow keys, to find a position by eye |
 | `tests/` | Automated tests |

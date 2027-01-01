@@ -1,10 +1,9 @@
 # Status
 
-Last updated 2026-12-31.
+Last updated 2027-01-01.
 
-Development stopped in 2023, partway through moving the app to a newer version of
-Textual, its terminal interface library. It restarted in December 2026.
-**The app's recent changes have only been tested in the simulator, not on the robot.**
+Development stopped in 2023 and restarted in December 2026. The app now uses uv and current packages, with
+a rebuilt interface. **It has only been tested in the simulator, not on the robot.**
 
 ## Branches
 
@@ -13,11 +12,16 @@ Textual, its terminal interface library. It restarted in December 2026.
 | `main` | Last commit from February 2023 |
 | `wip/textual-port-snapshot` | Uncommitted work found on the Pi, saved as it was. The Pi has this checked out, so it has **no working travel limits**. |
 | `feature/sim-and-servo-limits` | Builds on the snapshot: travel limits, simulator, tests and these docs |
+| `feature/app-update` | Builds on that: uv, current packages and the rebuilt interface |
 
 ## Working in the simulator
 
 - The app starts with all 12 servos loaded and switched off.
 - Travel limits apply to single and multiple moves, and "off" stays off.
+- Servos are selected and moved by keyboard or mouse.
+- A servo that is off can only be started at its measured Resting position, after a question.
+- Turning power on first makes sure every servo is off. Power goes off on quitting, an error or a silent Maestro.
+- Save Config works, and keeps the previous version.
 
 ## Checked on the robot, 2026-12-31
 
@@ -37,43 +41,20 @@ Not tried yet: any weight on the legs, which will draw much more current.
 
 ## Known problems
 
-Fix these before using the robot:
-
-1. **A servo can jump when started from off.** Off reads as 0 µs, so the first step
-   in µs mode sends the servo to its minimum position.
-2. **Servos can't be selected or moved by keyboard.** The keys belong to the `ServoMap`
-   widget, which never gets keyboard focus. Fix problem 1 first, since this
-   makes it possible to move the robot again.
-3. **The app can hang at startup** if the Maestro doesn't answer, because `config.yml`
-   sets no serial timeout.
-4. **Most travel limits haven't been checked** against the robot's actual legs. Only the folded end of
+1. **Most travel limits haven't been checked** against the robot's actual legs. Only the folded end of
    each knee has.
-5. **Home angles in the servo config are wrong.** Left and right joints turn in opposite directions,
-   but the config gives both sides the same angles. See
-   [CALIBRATION-NOTES.md](CALIBRATION-NOTES.md).
-
-Unfinished features:
-
-6. **Angle mode does nothing**, although it's the default. It always reads 123.4°.
-   The two calibration points per servo are still placeholders.
-7. **Shoulder angles look wrong** (C, F, I and L): maximum 0°, minimum 42.05°, home 100°.
-8. **Home Servos and Save Config aren't connected.** An old Save is in
-   `spotbot/spotbot.orig.py`; the old Home was never more than a menu entry there.
-9. **Load Config, Speed, Acceleration and Sequence** are menu entries with no code.
-10. **Poses:** `pose_config.yml` is named in the config, but nothing reads it and it doesn't exist.
+2. **Degree mode can't move anything yet.** Each joint needs a second measured angle first.
+3. **Home angles in the servo config are wrong,** and nothing uses them. Left and right joints turn in
+   opposite directions, but the config gives both sides the same angles. Shoulder angles (C, F, I and L) look
+   wrong too: maximum 0°, minimum 42.05°, home 100°.
+4. **Load Config, Speed, Acceleration and Sequence** are in the menu but not available.
 
 ## Next steps
 
-1. Make starting a servo from off safe, in the simulator: up and down do nothing until a
-   confirmed "home" action starts it. Home should use a recorded position in µs for each
-   servo, not the config's home angles.
-2. Fix keyboard control and the startup hang, in the simulator.
-3. With someone at the robot, measure a second known angle for each joint, such as the knee at 90°, to
-   convert degrees to µs.
-   **Start here next time:** make a version of `tools/jog.py` that powers a whole leg, with up and down for
-   the upper leg, left and right for the knee, and small or large steps. Use it to set a standing pose on
-   the front left leg, mirror that to the others, then stand up and sit down slowly with the body propped up.
-4. Finish angle mode, homing and saving, then start on poses and walking.
+1. Install this version on the Pi.
+2. Build the [calibration screen](superpowers/specs/2027-01-01-calibration-screen-design.md), which measures
+   the missing angles and limits.
+3. A general check that stops the legs hitting each other, then standing up, poses and walking.
 
 ## To do: reprogram the Maestro
 
@@ -93,5 +74,3 @@ Each Maestro channel can store its own minimum and maximum, which override anyth
 
 Old versions and experiments were removed on 2026-12-31. They're all still in the
 `wip/textual-port-snapshot` branch, so keep that branch or merge it before deleting it.
-
-`spotbot/spotbot.orig.py` is unused too, but stays until Save Config is ported from it.
