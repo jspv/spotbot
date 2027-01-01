@@ -13,6 +13,9 @@ A:
     us: 
     measured: 
     check: false
+  limits_checked:
+    low: true
+    high: false
 B:
   level:
     us: 1727.75
@@ -22,6 +25,9 @@ B:
     us: 
     measured: 
     check: false
+  limits_checked:
+    low: false
+    high: false
 C:
   vertical:
     us: 1259
@@ -31,6 +37,9 @@ C:
     us: 
     measured: 
     check: false
+  limits_checked:
+    low: false
+    high: false
 D:
   folded:
     us: 544
@@ -44,6 +53,9 @@ D:
     us: 
     measured: 
     check: false
+  limits_checked:
+    low: true
+    high: false
 E:
   level:
     us: 1736.75
@@ -53,6 +65,9 @@ E:
     us: 
     measured: 
     check: false
+  limits_checked:
+    low: false
+    high: false
 F:
   vertical:
     us: 1243.25
@@ -62,6 +77,9 @@ F:
     us: 
     measured: 
     check: false
+  limits_checked:
+    low: false
+    high: false
 G:
   folded:
     us: 1916
@@ -75,6 +93,9 @@ G:
     us: 
     measured: 
     check: false
+  limits_checked:
+    low: true
+    high: false
 H:
   level:
     us: 828.75
@@ -84,6 +105,9 @@ H:
     us: 
     measured: 
     check: false
+  limits_checked:
+    low: false
+    high: false
 I:
   vertical:
     us: 1337.75
@@ -93,6 +117,9 @@ I:
     us: 
     measured: 
     check: false
+  limits_checked:
+    low: false
+    high: false
 J:
   folded:
     us: 1928
@@ -106,6 +133,9 @@ J:
     us: 
     measured: 
     check: false
+  limits_checked:
+    low: true
+    high: false
 K:
   level:
     us: 855.75
@@ -115,6 +145,9 @@ K:
     us: 
     measured: 
     check: false
+  limits_checked:
+    low: false
+    high: false
 L:
   vertical:
     us: 1215.25
@@ -124,3 +157,6 @@ L:
     us: 
     measured: 
     check: false
+  limits_checked:
+    low: false
+    high: false

@@ -24,7 +24,8 @@ _PULSE = Or(None, lambda us: isinstance(us, (int, float)) and 300 <= us <= 3000,
             error="us needs to be empty, or between 300 and 3000")
 _POINT = {"us": _PULSE, "measured": Or(None, str), "check": bool}
 _FILE = Schema({
-    letter: {name: _POINT for name in names} for letter, names in POINT_NAMES.items()
+    letter: {**{name: _POINT for name in names}, "limits_checked": {"low": bool, "high": bool}}
+    for letter, names in POINT_NAMES.items()
 })
 
 
@@ -55,6 +56,13 @@ class PointFile:
     def set(self, letter: str, name: str, us: float | None, measured: str | None,
             check: bool = False) -> None:
         self._data[letter][name].update(us=us, measured=measured, check=check)
+
+    def limit_checked(self, letter: str, end: str) -> bool:
+        """Has this travel limit been seen to be safe? Ends are the low and high angle."""
+        return self._data[letter]["limits_checked"][end]
+
+    def set_limit_checked(self, letter: str, end: str, checked: bool) -> None:
+        self._data[letter]["limits_checked"][end] = checked
 
     def save(self) -> None:
         save_yaml(self.path, self._data)

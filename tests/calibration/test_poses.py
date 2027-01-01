@@ -1,5 +1,4 @@
 """Poses, predictions and the routes between poses."""
-import shutil
 from pathlib import Path
 
 import pytest
@@ -7,16 +6,10 @@ from ruamel.yaml import YAML
 
 from spotbot.calibration.joints import ANGLES, JOINTS, US_PER_DEGREE, predict
 from spotbot.calibration.poses import POSES, duration, interpolate, route, targets
-from spotbot.points import PointFile
 
 ROOT = Path(__file__).parent.parent.parent
 SIGNS = {4: 1, 0: -1, 12: 1, 8: -1, 5: -1, 1: 1, 13: -1, 9: 1, 6: -1, 2: 1, 14: 1, 10: -1}
 LEGS = ("ABC", "DEF", "GHI", "JKL")
-
-
-@pytest.fixture
-def points(tmp_path):
-    return PointFile(shutil.copy(ROOT / "tests/data/pose_config_2026-12-31.yml", tmp_path / "p.yml"))
 
 
 def angle(points, letter, us):
