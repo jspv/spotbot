@@ -4,7 +4,7 @@ Last updated 2026-12-31.
 
 Development stopped in 2023, partway through moving the app to a newer version of
 Textual, its terminal interface library. It restarted in December 2026.
-**Recent changes have only been tested in the simulator, not on the robot.**
+**The app's recent changes have only been tested in the simulator, not on the robot.**
 
 ## Branches
 
@@ -19,6 +19,12 @@ Textual, its terminal interface library. It restarted in December 2026.
 - The app starts with all 12 servos loaded and switched off.
 - Travel limits apply to single and multiple moves, and "off" stays off.
 
+## Checked on the robot, 2026-12-31
+
+- The Maestro answers over serial, with no errors and every channel off at startup.
+- The relay works, and is wired so that servo power is off unless the Pi turns it on.
+- All 12 servos move, one at a time, using `tools/joint_test.py`. The joint names are now correct.
+
 ## Known problems
 
 Fix these before using the robot:
@@ -31,15 +37,15 @@ Fix these before using the robot:
 3. **The app can hang at startup** if the Maestro doesn't answer, because `config.yml`
    sets no serial timeout.
 4. **Travel limits haven't been checked** against the robot's actual legs.
-5. **Parts of the servo config may be wrong.** Old build notes suggest that top and bottom are
-   swapped, home angles aren't mirrored, and D's minimum is too high. See
+5. **Home angles in the servo config are wrong.** Left and right joints turn in opposite directions,
+   but the config gives both sides the same angles. D's minimum may also be too high. See
    [CALIBRATION-NOTES.md](CALIBRATION-NOTES.md).
 
 Unfinished features:
 
 6. **Angle mode does nothing**, although it's the default. It always reads 123.4°.
    The two calibration points per servo are still placeholders.
-7. **Bottom-joint angles look wrong** (C, F, I and L): maximum 0°, minimum 42.05°, home 100°.
+7. **Shoulder angles look wrong** (C, F, I and L): maximum 0°, minimum 42.05°, home 100°.
 8. **Home Servos and Save Config aren't connected.** An old Save is in
    `spotbot/spotbot.orig.py`; the old Home was never more than a menu entry there.
 9. **Load Config, Speed, Acceleration and Sequence** are menu entries with no code.

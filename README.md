@@ -31,10 +31,10 @@ Measured on 2026-12-31 with the relay idle: middle 6 V, left 0 V, right 6 V.
 **Keep it on NO:** on NC, the servos would have power whenever the Pi wasn't driving the relay.
 
 Each servo has a letter, used in the app and in `servo_config.yml`.
-The number is its Maestro channel. Joint names come from `servo_config.yml`;
-top and bottom [may be swapped](docs/CALIBRATION-NOTES.md).
+The number is its Maestro channel. Each joint was identified by moving it on the robot; see the
+[calibration notes](docs/CALIBRATION-NOTES.md) for which way each one turns.
 
-| Leg | Top | Middle | Bottom |
+| Leg | Knee | Upper leg | Shoulder |
 |---|---|---|---|
 | Front left | A (4) | B (5) | C (6) |
 | Rear left | D (12) | E (13) | F (14) |
@@ -89,4 +89,5 @@ The driver keeps every position within `min_us` and `max_us`. A position of 0 me
 | `spotbot/simulation.py` | Simulated Maestro and relay for test mode |
 | `spotbot/GPIO.py` | The real relay |
 | `spotbot/file_utils.py` | Loads, checks and saves the config files |
+| `tools/joint_test.py` | Moves one joint **of the real robot** slightly, with safety checks |
 | `tests/` | Automated tests |

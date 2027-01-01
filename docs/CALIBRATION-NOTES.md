@@ -2,17 +2,17 @@
 
 Copied from the owner's build notes, last changed June 2022. The same down pose is in their program
 from that month.
-**Unverified.** Servos have been replaced and boards changed since, so check each value at
+**Mostly unverified;** the [robot tests](#tested-on-the-robot-2026-12-31) below take priority. Servos have been replaced and boards changed since, so check each value at
 the robot before using it. Don't copy these into `servo_config.yml` until then.
 
 All positions are in microseconds (µs). Servos turn counter-clockwise as the pulse gets longer.
 
 ## Down pose, on the current channel numbers
 
-Recorded under "NEW BOARD". The channel numbers match `servo_config.yml`. "Config name" is what
-that file calls the joint, which may be wrong (see below).
+Recorded under "NEW BOARD". The channel numbers match `servo_config.yml`. "Old config
+name" is what that file called the joint before it was corrected on 2026-12-31.
 
-| Channel | Servo | Config name | Down | Config limits |
+| Channel | Servo | Old config name | Down | Config limits |
 |---|---|---|---|---|
 | 4 | A | Front left top | 640 | 592–1936 |
 | 5 | B | Front left middle | 1772.75 | 672–1936 |
@@ -32,9 +32,10 @@ that file calls the joint, which may be wrong (see below).
 1. **Are "top" and "bottom" swapped in the config?** In the down pose, the joints the config calls
    top sit near one end of their travel. In the older per-servo table that is the bottom joint, and
    the top (shoulder) joint sits near the middle, at about 90°. The owner's June 2022 program also
-   labels channel 6 as front left top and 4 as front left bottom, and likewise on every leg. So the
-   config is almost certainly wrong. To confirm, see which joint channel 4's cable goes to.
-2. **Should home angles be mirrored?** The older table puts the middle joints at 120° on the left
+   labels channel 6 as front left top and 4 as front left bottom, and likewise on every leg.
+   **Answered: yes, and now corrected.**
+2. **Should home angles be mirrored?** Yes, the joints turn in opposite directions; the values are
+   still to be set. The older table puts the middle joints at 120° on the left
    and 60° on the right. The config uses 120° for all four. The SpotMicroESP32 assembly guide also
    has the upper legs at 120° or 60° when standing, depending on the leg, and the lower legs at 90°.
 3. **Is the minimum for D right?** Its recorded down position, 560, is below the limit of 592, so
@@ -64,15 +65,16 @@ propped up. No jumps or problems were reported. These results replace the joint 
 | 0 | Front right knee | Closed (inferred) |
 | 1 | Front right upper leg | Down |
 | 2 | Front right shoulder | Up |
-| 12 | Rear left knee | Not tested yet |
+| 12 | Rear left knee | Open |
 | 13 | Rear left upper leg | Up |
 | 14 | Rear left shoulder | Up |
 | 8 | Rear right knee | Closed (inferred) |
 | 9 | Rear right upper leg | Down (inferred from channel 1) |
 | 10 | Rear right shoulder | Down |
 
-- **The config's "top" and "bottom" names are swapped.** What it calls top is the knee, and what it
-  calls bottom is the shoulder. Confirmed on all 11 channels tested.
+- **The config's "top" and "bottom" names were swapped.** What it called top is the knee, and what it
+  called bottom is the shoulder. This was the same on all 12 channels.
 - **Left and right are mirrored,** so home angles must be too.
-- Knee directions are inferred because each knee started folded and could only open.
+- The other knee directions are inferred because each knee started folded and could only open.
+- Channel 12 was tested from 600 µs, not its recorded 560, to stay inside its limit.
 - Travel limits are still unverified. These tests only covered a small part of each range.

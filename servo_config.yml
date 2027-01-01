@@ -1,7 +1,7 @@
 # This file automatically generated on 2022-10-01 11:07:56 by spotbot config
 A:
   channel: 4
-  description: Front-LEFT-Top
+  description: Front-LEFT-Knee
   designation: S4
   max_us: 1936
   min_us: 592
@@ -14,7 +14,7 @@ A:
   angle2_deg: 0.0
 B:
   channel: 5
-  description: Front-LEFT-Middle
+  description: Front-LEFT-Upper
   designation: S5
   max_us: 1936
   min_us: 672
@@ -27,7 +27,7 @@ B:
   angle2_deg: 0.0
 C:
   channel: 6
-  description: Front-LEFT-Bottom
+  description: Front-LEFT-Shoulder
   designation: S6
   max_us: 1760
   min_us: 896
@@ -40,7 +40,7 @@ C:
   angle2_deg: 0.0
 G:
   channel: 0
-  description: Front-RIGHT-Top
+  description: Front-RIGHT-Knee
   designation: S0
   max_us: 1936
   min_us: 592
@@ -53,7 +53,7 @@ G:
   angle2_deg: 0.0
 H:
   channel: 1
-  description: Front-RIGHT-Middle
+  description: Front-RIGHT-Upper
   designation: S1
   max_us: 1936
   min_us: 672
@@ -66,7 +66,7 @@ H:
   angle2_deg: 0.0
 I:
   channel: 2
-  description: Front-RIGHT-Bottom
+  description: Front-RIGHT-Shoulder
   designation: S2
   max_us: 1760
   min_us: 896
@@ -79,7 +79,7 @@ I:
   angle2_deg: 0.0
 D:
   channel: 12
-  description: Rear-LEFT-Top
+  description: Rear-LEFT-Knee
   designation: S0
   max_us: 1936
   min_us: 592
@@ -92,7 +92,7 @@ D:
   angle2_deg: 0.0
 E:
   channel: 13
-  description: Rear-LEFT-Middle
+  description: Rear-LEFT-Upper
   designation: S1
   max_us: 1936
   min_us: 672
@@ -105,7 +105,7 @@ E:
   angle2_deg: 0.0
 F:
   channel: 14
-  description: Rear-LEFT-Bottom
+  description: Rear-LEFT-Shoulder
   designation: S2
   max_us: 1760
   min_us: 896
@@ -118,7 +118,7 @@ F:
   angle2_deg: 0.0
 J:
   channel: 8
-  description: Rear-RIGHT-Top
+  description: Rear-RIGHT-Knee
   designation: S0
   max_us: 1936
   min_us: 592
@@ -131,7 +131,7 @@ J:
   angle2_deg: 0.0
 K:
   channel: 9
-  description: Rear-RIGHT-Middle
+  description: Rear-RIGHT-Upper
   designation: S1
   max_us: 1936
   min_us: 672
@@ -144,7 +144,7 @@ K:
   angle2_deg: 0.0
 L:
   channel: 10
-  description: Rear-RIGHT-Bottom
+  description: Rear-RIGHT-Shoulder
   designation: S2
   max_us: 1760
   min_us: 896
