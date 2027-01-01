@@ -144,6 +144,8 @@ class MainScreen(Screen):
                     self.notify(f"{letter} has no measured angles yet. Use µs mode.")
                 elif not self.bank.nudge(letter, direction * us):
                     self.notify(f"{letter} is off. Press = to start it.")
+                elif self.bank.held_back:
+                    self.notify(self.bank.held_back)
             self._show(self.selection)
 
     def _step_us(self, letter: str) -> float | None:

@@ -1,7 +1,7 @@
 """The poses used for calibration, and the only routes allowed between them.
 
 Nothing here checks for legs hitting each other in general, so every move must
-follow a route. Knees must never be square while the upper legs are down: the
+follow a route. Rear knees must never be square while the upper legs are down: the
 rear feet would come within about 2 cm of the front legs.
 """
 from collections import deque
@@ -44,9 +44,10 @@ POSES = {
         Pose("wide", "WIDE",
              "Knees folded, upper legs level. Legs 30 degrees out: check with a cut-out.",
              {**_RESTING, "shoulder": "out"}),
-        # Only used to make room for checking how far the rear legs swing forward
+        # Only used to make room for checking how far the rear legs swing forward. The front shins
+        # point forwards, away from the rear legs: folded, a foot could hit its own shoulder.
         Pose("fronts_down", "FRONT LEGS DOWN", "Front upper legs down, out of the way.",
-             _RESTING, {"upper": "down"}),
+             _RESTING, {"upper": "down", "knee": "square"}),
     )
 }
 MEASURED_POSES = ("resting", "shins_down", "tall", "wide")

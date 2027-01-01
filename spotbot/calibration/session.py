@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from itertools import cycle
 
 from ..bank import NotReady, ServoBank, too_far_ahead
+from ..folding import PARTNER, knee_clear_us
+from ..points import FORWARD_FOLDED
 from .joints import JOINTS, US_PER_DEGREE
 from .poses import MEASURED_POSES, POSES, duration, interpolate, route, targets
 from .results import (ABSOLUTE_US, REPAIRED, allowed, apply_scale, apply_shift, folded_angle,
@@ -50,6 +52,11 @@ class LimitCheck:
     poses: list[str]  # still to check from
     result: float | None = None
     total: int = 1
+
+    @property
+    def upper(self) -> bool:
+        """An upper leg: checked with its shin folded, then again with its knee open."""
+        return JOINTS[self.letter].kind == "upper"
 
     @property
     def number(self) -> int:
@@ -261,7 +268,7 @@ class CalibrationSession:
             except ValueError as error:
                 raise NotNow(str(error)) from error
             if joint.kind == "upper":
-                end, poses = "high", ["resting" if joint.leg.startswith("front") else "fronts_down"]
+                end, poses = "high", ["resting" if joint.leg.startswith("front") else "fronts_down"] * 2
             elif joint.kind == "shoulder":
                 end, poses = "low", ["resting", "tall"]
             else:
@@ -270,7 +277,15 @@ class CalibrationSession:
             for pose in poses:
                 self._check_route(pose)
             self.limit = LimitCheck(letter, end, goal, poses, total=len(poses))
+            if self.folded_limit_known(letter) and not self.points.limit_checked(letter, end):
+                poses.pop(0)  # only the second check is left
             self._sweep()
+
+    def folded_limit_known(self, letter: str) -> bool:
+        if JOINTS[letter].kind != "upper":
+            return False
+        folded = self.points.get(letter, FORWARD_FOLDED)
+        return folded.us is not None and not folded.check
 
     def halt(self) -> None:
         """Stop a limit check where it is."""
@@ -295,7 +310,8 @@ class CalibrationSession:
             result, side = check.tighter(self.reported[check.letter]), 1 if check.longer else -1
             return [
                 POSES[key].title for key in MEASURED_POSES
-                if (result - self.points.get(check.letter, POSES[key].point_name(joint)).us) * side
+                if not (check.upper and check.number == 1 and POSES[key].points["knee"] != "folded")
+                and (result - self.points.get(check.letter, POSES[key].point_name(joint)).us) * side
                 < LIMIT_MARGIN * US_PER_DEGREE
             ]
 
@@ -321,7 +337,11 @@ class CalibrationSession:
                 self._save(change)
                 self._end_limit()
             else:
-                check.result = check.goal = result
+                if check.upper:  # a limit of its own, not a first look at the same one
+                    us = math.floor(result) if check.longer else math.ceil(result)
+                    self._save(lambda: self.points.set(check.letter, FORWARD_FOLDED, us, self.today()))
+                else:
+                    check.result = check.goal = result
                 check.poses.pop(0)
                 self._put_back(check.letter)
                 self._sweep()
@@ -585,12 +605,18 @@ class CalibrationSession:
         self._phase = "moving"
 
     def _sweep(self) -> None:
-        self._travel(self.limit.poses[0])
-        self._moves.append(Move({self.limit.letter: self.limit.goal}, self.limit.poses[0], sweep=True))
+        check, pose = self.limit, self.limit.poses[0]
+        self._travel(pose)
+        if check.upper and check.number == 2:
+            knee = PARTNER[check.letter]
+            self._moves.append(Move({knee: knee_clear_us(knee, self.points)}, pose))
+        self._moves.append(Move({check.letter: check.goal}, pose, sweep=True))
 
     def _end_limit(self) -> None:
-        letter, self.limit = self.limit.letter, None
-        self._put_back(letter)
+        check, self.limit = self.limit, None
+        self._put_back(check.letter)
+        if check.upper:
+            self._put_back(PARTNER[check.letter])  # only now, or the foot could hit the shoulder
         if self.pose_after_moves() not in ("resting", "tall"):
             self._travel("resting")
 

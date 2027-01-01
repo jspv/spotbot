@@ -46,9 +46,9 @@ def _joint_name(letter: str) -> str:
 
 
 def _limit_instruction(limit) -> str:
-    name = _joint_name(limit.letter).lower()
-    if JOINTS[limit.letter].kind == "upper":
-        return f"How far forward can the {name} swing? Watch the foot and shoulder."
+    if limit.upper:
+        knee = "knee 45° open" if limit.number == 2 else "shin folded"
+        return f"Check {limit.number} of {limit.total}, {knee}: how far forward can it swing?"
     leg = "extended" if limit.number == 2 else "folded"
     return (f"Check {limit.number} of {limit.total}, leg {leg}: how far in can it tilt? "
             "Don't straighten it.")
@@ -262,13 +262,19 @@ class CalibrateScreen(Screen):
         for i, letter in enumerate(self.session.limits_to_check(), 1):
             end, way = ("high", "forwards") if JOINTS[letter].kind == "upper" else ("low", "inwards")
             ready = all(self.points.get(letter, name).us is not None for name in JOINTS[letter].point_names)
-            state = ("checked" if self.points.limit_checked(letter, end) else "not checked") if ready else (
-                "measure its poses first")
+            state = self._limit_state(letter, end) if ready else "measure its poses first"
             items.append(MenuItem(str(i), f"{_joint_name(letter)}, {way}: {state}", letter if ready else None))
         letter = await self.app.push_screen_wait(MenuScreen("Check a limit", items))
         if letter and await self._try(lambda: self.session.check_limit(letter)):
             self.cursor = next((row, letters.index(letter)) for row, letters in enumerate(GRID)
                                if letter in letters)
+
+    def _limit_state(self, letter: str, end: str) -> str:
+        checked = self.points.limit_checked(letter, end)
+        if JOINTS[letter].kind != "upper" or self.session.folded_limit_known(letter):
+            return "checked" if checked else (
+                "checked with shin folded only" if JOINTS[letter].kind == "upper" else "not checked")
+        return "not checked"
 
     @work(exclusive=True)
     async def action_cancel(self) -> None:

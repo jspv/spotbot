@@ -66,6 +66,12 @@ def test_repair_shift_moves_other_points_and_limits(points, servos):
     assert not points.limit_checked("A", "low") and not points.limit_checked("A", "high")
 
 
+def test_repair_shift_moves_the_folded_limit_too(points, servos):
+    points.set("B", "forward_folded", 1004, TODAY)
+    apply_shift(B, servos["B"], points, "level", 30)
+    assert points.get("B", "forward_folded").us == 1034 and points.get("B", "forward_folded").check
+
+
 def test_repair_shift_leaves_unmeasured_points_empty(points, servos):
     apply_shift(A, servos["A"], points, "folded", 50)
     assert points.get("A", "square").us is None

@@ -107,7 +107,7 @@ it (pivot offsets of 107 mm and 30 mm). Later motion code must allow for that; c
 | 3. Tall | 90° | 180° | 90° | Plumb line |
 | 4. Wide | 0° | Folded | 120° | A 30° cut-out |
 
-"Upper legs down with knees square" is left out on purpose: the rear feet would come within about 2 cm of
+"Upper legs down with knees square" is never used for the rear legs: the rear feet would come within about 2 cm of
 the front legs.
 
 Resting uses the positions measured on 2026-12-31, in `docs/CALIBRATION-NOTES.md`. The others start from
@@ -170,14 +170,20 @@ After the poses, the app works out limits from the measured angles:
 | Joint | Range | How each end is checked |
 |---|---|---|
 | Knee | Folded to 170° | Folded is already measured in Resting. From Tall, the knee moves only from 180° to 170°. |
-| Front upper legs | 0° to 135° (45° forward of straight down) | From Resting |
-| Rear upper legs | 0° to 135° | From Resting, with the front upper legs first moved straight down, knees folded |
+| Front upper legs | 0° to 135° (45° forward of straight down) | From Resting, shin folded, then again with the knee 45° open |
+| Rear upper legs | 0° to 135° | From Resting, with the front legs first moved straight down, shins pointing forwards. Also twice, like the front legs |
 | Shoulder | 75° to 120° | From Resting, and inwards also from Tall; the tighter result is kept |
 
 The front legs move out of the way because a folded rear leg swung forward would reach about 14 cm, and a
 resting front leg starts about 10 cm from the rear hip. No check sweeps a knee through 90° with the upper
 legs down. These distances come from the SpotMicroESP32 drawings (hips 207.5 mm apart), and the owner's
 shoulder parts differ, so the first run of each check is done slowly with the owner watching.
+
+**Changed on 2027-01-01, after the first calibration.** With the shin folded, the foot hits the shoulder;
+with the knee 45° open it doesn't. Upper legs therefore have a second limit that applies until the knee is
+45° open, and the knee can't fold past 45° while the upper leg is beyond it (`spotbot/folding.py`). By the
+same drawings, a rear foot with its knee 45° open stays at least 7 cm from the front hips. At 90° it could
+come within 1 cm.
 
 This is as far as walking should need, not as far as the joint can go. The owner picks one joint; it moves
 slowly towards the limit while the rest hold. **Any key stops it there.** They back off if it touched, then

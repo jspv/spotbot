@@ -59,7 +59,7 @@ def test_poses_use_the_designed_angles(points):
     assert angles("shins_down") == [90, 0, 90]
     assert angles("tall") == [180, 90, 90]
     assert angles("wide") == [0, 0, 120]
-    assert angles("fronts_down") == [0, 90, 90] and angles("fronts_down", "DEF") == [0, 0, 90]
+    assert angles("fronts_down") == [90, 90, 90] and angles("fronts_down", "DEF") == [0, 0, 90]
 
 
 def test_routes_only_use_neighbours():
@@ -82,15 +82,17 @@ def test_shins_stay_vertical_between_shins_down_and_tall(points):
             assert abs(shin - 90) <= 5
 
 
-def test_no_route_has_upper_legs_down_with_knees_square(points):
+def test_no_route_brings_the_rear_feet_to_the_front_legs_or_a_foot_to_its_shoulder(points):
     for start in POSES:
         for end in POSES:
             steps = route(start, end)
             for a, b in zip(steps, steps[1:]):
                 for position in samples(points, a, b):
-                    for knee, upper, _ in LEGS:
-                        assert not (angle(points, upper, position[upper]) > 60
-                                    and 60 < angle(points, knee, position[knee]) < 120)
+                    for knee, upper, shoulder in LEGS:
+                        down, opened = angle(points, upper, position[upper]), angle(points, knee, position[knee])
+                        if shoulder in "FL":  # rear shins would reach the front legs
+                            assert not (down > 60 and 60 < opened < 120)
+                        assert down < 60 or opened > 45  # folded shins bring the foot to the shoulder
 
 
 def test_all_joints_arrive_together_at_15_degrees_per_second(points):

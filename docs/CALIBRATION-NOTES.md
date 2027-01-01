@@ -113,10 +113,9 @@ propped up. No jumps or problems were reported. These results replace the joint 
 
 - **How far an upper leg can swing forwards depends on its knee.** Seen on the front left leg: with the
   shin folded flat against the upper leg, the foot hits the shoulder sooner than it would with the shin
-  extended. The app checks this limit with the knee folded. Front left was saved at 942 µs, about 111°
-  (21° forward of straight down), against the 135° suggested.
-- One fixed limit per joint can't describe this. The planned leg-collision check should allow further
-  forward travel when the knee is open, after measuring it.
+  extended. Front left was measured at 942 µs, then at 1004, about 102° (12° forward of straight down).
+- With the knee 45° open, the foot clears the shoulder (the owner's observation). So each upper leg now
+  has two limits, and the app links it to its knee.
 - In the limit checks so far, the only contact was on the front legs, foot to shoulder, with the shin folded
   flat. Nothing else touched, so the earlier stops saved for the other joints aren't physical limits.
 - Shoulders are checked to 15° inwards, which is as far as walking should need, not where they stop.

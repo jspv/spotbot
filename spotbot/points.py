@@ -21,6 +21,8 @@ _KINDS = {
     "BEHK": ("level", "down"),  # upper legs
     "CFIL": ("vertical", "out"),  # shoulders
 }
+# Not part of a pose: as far forward as an upper leg may go while its shin is folded
+FORWARD_FOLDED = "forward_folded"
 POINT_NAMES = {letter: names for letters, names in _KINDS.items() for letter in letters}
 
 _PULSE = Or(None, lambda us: isinstance(us, (int, float)) and 300 <= us <= 3000,
@@ -28,7 +30,8 @@ _PULSE = Or(None, lambda us: isinstance(us, (int, float)) and 300 <= us <= 3000,
 _POINT = {"us": _PULSE, "measured": Or(None, str), "check": bool}
 _FILE = Schema({
     letter: {**{name: _POINT for name in names}, "limits_checked": {"low": bool, "high": bool},
-             Optional("repaired"): bool}
+             Optional("repaired"): bool,
+             **({Optional(FORWARD_FOLDED): _POINT} if "level" in names else {})}
     for letter, names in POINT_NAMES.items()
 })
 
@@ -53,13 +56,15 @@ class PointFile:
             sys.exit(f"{self.path}: {error}")
 
     def get(self, letter: str, name: str) -> Point:
+        if name == FORWARD_FOLDED and name not in self._data[letter]:
+            return Point(None, None)
         point = self._data[letter][name]
         us = point["us"]
         return Point(us if us is None else float(us), point["measured"], point["check"])
 
     def set(self, letter: str, name: str, us: float | None, measured: str | None,
             check: bool = False) -> None:
-        self._data[letter][name].update(us=us, measured=measured, check=check)
+        self._data[letter].setdefault(name, {}).update(us=us, measured=measured, check=check)
 
     def limit_checked(self, letter: str, end: str) -> bool:
         """Has this travel limit been seen to be safe? Ends are the low and high angle."""

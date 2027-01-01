@@ -273,9 +273,7 @@ async def test_other_poses_affected_are_shown(opened):
 
 
 async def test_limits_list_and_check(opened, configs):
-    for letter, joint_points in {"B": {"down": 1083.25}}.items():
-        for name, value in joint_points.items():
-            opened.points.set(letter, name, value, "2027-01-02")
+    opened.points.set("B", "down", 1083.25, "2027-01-02")
     async with opened.run_test(size=SIZE, notifications=True) as pilot:
         await power_on(pilot)
         await press(pilot, "l")
@@ -285,18 +283,28 @@ async def test_limits_list_and_check(opened, configs):
         await press(pilot, "1")
         session = screen(opened).session
         await wait_for(pilot, lambda: session.phase == "checking")
+        assert "Check 1 of 2, shin folded" in text(opened, "#instruction")
+        await wait_for(pilot, lambda: session.reported["B"] < 1600)
         await press(pilot, "down")  # any key stops it
         assert session.phase == "holding" and screen(opened).cursor == (0, 1)
         await press(pilot, "enter")
+        await wait_for(pilot, lambda: session.limit.number == 2 and session.phase == "checking")
+        assert "Check 2 of 2, knee 45° open" in text(opened, "#instruction")
+        await press(pilot, "down", "enter")
         await wait_for(pilot, lambda: isinstance(opened.screen, ConfirmScreen))
         assert "TALL" in opened.screen.question  # stopped far too soon
-        await press(pilot, "n")
-        assert session.limit and not opened.points.limit_checked("B", "high")
+        await press(pilot, "n", "escape")
+        await wait_for(pilot, lambda: session.limit is None and session.phase == "holding")
+        await press(pilot, "l")
+        labels = [item.label for item in opened.screen.items]
+        assert "Front left upper leg, forwards: checked with shin folded only" in labels
+        await press(pilot, "1")
+        await wait_for(pilot, lambda: session.phase == "checking" and session.limit.number == 2)
+        await wait_for(pilot, lambda: session.phase == "holding")
         await press(pilot, "enter")
-        await wait_for(pilot, lambda: isinstance(opened.screen, ConfirmScreen))
-        await press(pilot, "y")
         await wait_for(pilot, lambda: session.limit is None)
-    assert PointFile(configs / "pose_config.yml").limit_checked("B", "high")
+    saved = PointFile(configs / "pose_config.yml")
+    assert saved.limit_checked("B", "high") and saved.get("B", "forward_folded").us
 
 
 async def test_limit_check_has_its_own_instructions(opened, configs, monkeypatch):

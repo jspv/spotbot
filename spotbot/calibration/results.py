@@ -1,7 +1,7 @@
 """Turn what was seen on the robot into saved positions, angles and limits."""
 import math
 
-from ..points import PointFile
+from ..points import FORWARD_FOLDED, PointFile
 from .joints import ANGLES, JOINTS, US_PER_DEGREE, Joint, predict
 from .poses import Pose
 
@@ -64,6 +64,9 @@ def apply_shift(joint: Joint, servo, points: PointFile, snapped: str, delta_us: 
         saved = points.get(joint.letter, name)
         if name != snapped and saved.us is not None:
             points.set(joint.letter, name, saved.us + delta_us, saved.measured, check=True)
+    folded = points.get(joint.letter, FORWARD_FOLDED)
+    if folded.us is not None:
+        points.set(joint.letter, FORWARD_FOLDED, folded.us + delta_us, folded.measured, check=True)
     low, high = _within_absolute(servo.min_us + delta_us, servo.max_us + delta_us)
     servo.min_us, servo.max_us = math.ceil(low), math.floor(high)
     for end in ("low", "high"):
