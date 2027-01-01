@@ -158,8 +158,22 @@ def test_upper_legs_swing_down_and_back_together():
     assert gpio.relay == [0, 1, 0]
 
 
+def test_shoulders_swing_outwards_and_back_together():
+    """Outwards is a lower pulse on 6 and 10, and a higher one on 2 and 14. Inwards is the body."""
+    gpio, port = FakeGPIO(), Port()
+    joint_test.run_shoulders(gpio, port, scale=0)
+    vertical = [(6, 1259), (2, 1337.75), (14, 1243.25), (10, 1215.25)]
+    out_10 = [(6, 1184), (2, 1412.75), (14, 1318.25), (10, 1140.25)]
+    out_20 = [(6, 1109), (2, 1487.75), (14, 1393.25), (10, 1065.25)]
+    off = [(ch, 0) for ch in (6, 2, 14, 10)]
+    assert port.targets == vertical + out_10 + vertical + out_20 + vertical + off
+    assert gpio.relay == [0, 1, 0]
+
+
 GROUPS = pytest.mark.parametrize(
-    "run_group, group", [("run_knees", KNEES), ("run_uppers", {5, 1, 13, 9})], ids=["knees", "uppers"]
+    "run_group, group",
+    [("run_knees", KNEES), ("run_uppers", {5, 1, 13, 9}), ("run_shoulders", {6, 2, 14, 10})],
+    ids=["knees", "uppers", "shoulders"],
 )
 
 

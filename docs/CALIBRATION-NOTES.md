@@ -94,4 +94,14 @@ propped up. No jumps or problems were reported. These results replace the joint 
   | 13 | Rear left | 1736.75 | 1696.75 |
   | 9 | Rear right | 855.75 | 890.75 |
 
+- **All four upper legs swung down and back together,** by about 10° and then 20°, with `uppers`.
+- **Shoulders with the leg vertical,** seen from the front, set by eye the same way:
+
+  | Channel | Shoulder | Vertical | Recorded in 2022 |
+  |---|---|---|---|
+  | 6 | Front left | 1259 | 1269 |
+  | 2 | Front right | 1337.75 | 1232.75 |
+  | 14 | Rear left | 1243.25 | 1168.25 |
+  | 10 | Rear right | 1215.25 | 1295.25 |
+
 - Travel limits are still unverified. These tests only covered a small part of each range.
