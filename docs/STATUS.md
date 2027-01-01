@@ -26,6 +26,13 @@ Textual, its terminal interface library. It restarted in December 2026.
 - All 12 servos move, one at a time, using `tools/joint_test.py`. The joint names are now correct.
 - All four knees move together and in sync, from folded positions measured on the robot. The body was
   propped up, with no weight on the legs.
+- All four upper legs, and then all four shoulders, move together the same way, within about 20° of
+  their reference positions.
+- **Every joint has a reference position measured on the robot:** knees fully folded, upper legs level
+  with the body, shoulders with the leg vertical. See [CALIBRATION-NOTES.md](CALIBRATION-NOTES.md).
+
+Not tried yet: more than four servos powered at once, or any weight on the legs. The Pi shares the
+servos' power supply.
 
 ## Known problems
 
@@ -38,9 +45,10 @@ Fix these before using the robot:
    makes it possible to move the robot again.
 3. **The app can hang at startup** if the Maestro doesn't answer, because `config.yml`
    sets no serial timeout.
-4. **Travel limits haven't been checked** against the robot's actual legs.
+4. **Most travel limits haven't been checked** against the robot's actual legs. Only the folded end of
+   each knee has.
 5. **Home angles in the servo config are wrong.** Left and right joints turn in opposite directions,
-   but the config gives both sides the same angles. D's minimum may also be too high. See
+   but the config gives both sides the same angles. See
    [CALIBRATION-NOTES.md](CALIBRATION-NOTES.md).
 
 Unfinished features:
@@ -59,8 +67,8 @@ Unfinished features:
    confirmed "home" action starts it. Home should use a recorded position in µs for each
    servo, not the config's home angles.
 2. Fix keyboard control and the startup hang, in the simulator.
-3. With someone at the robot, work through the checks in
-   [CALIBRATION-NOTES.md](CALIBRATION-NOTES.md), one servo at a time.
+3. With someone at the robot, measure a second known angle for each joint, such as the knee at 90°, to
+   convert degrees to µs. Then power all 12 servos at once, holding still first, and check the voltage.
 4. Finish angle mode, homing and saving, then start on poses and walking.
 
 ## To do: reprogram the Maestro
