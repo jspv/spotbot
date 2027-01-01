@@ -1,6 +1,6 @@
 """Sit, stand and lie down, by moving the body over feet that stay where they are."""
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 
 from .calibration.joints import JOINTS
@@ -8,7 +8,16 @@ from .calibration.poses import interpolate, targets
 from .calibration.session import IDLE_LIMIT, CalibrationSession, NotNow
 from .collision import MARGIN, smallest_gap
 from .folding import CLOSE, PARTNER, knee_clear_us, too_far_forward
-from .geometry import FOOT, HIPS, leg_angles, leg_points, to_us
+from .geometry import (
+    FOOT,
+    HIP_BELOW,
+    HIP_OUT,
+    HIPS,
+    SHOULDERS,
+    joint_angles,
+    leg_points,
+    to_us,
+)
 from .points import PointFile
 
 FOOT_X = 11.5  # mm ahead of its hip, where a foot is when the robot lies down
@@ -22,44 +31,71 @@ KNEE_FLOOR = 15  # mm from the knee pivot down to the floor, at least
 BALANCE = 25  # mm from the middle of the body to the nearest foot, at least
 
 
+LEGS = ("front left", "front right", "rear left", "rear right")
+FOOT_OUT = SHOULDERS / 2 + HIP_OUT  # mm from the middle of the robot to each foot
+
+
 @dataclass(frozen=True)
 class Body:
     """Where the body is, compared with four feet on level ground."""
     height: float  # mm from the middle of the rear feet up to the rear hips
     pitch: float = 0  # degrees, front up
     back: float = 0  # mm that the rear hips have moved backwards
+    side: float = 0  # mm that the body has moved to its left
+    lift: float = 0  # mm that one foot is off the ground
+    lifted: str = ""  # which leg that is
 
-    def feet(self) -> tuple[tuple[float, float], tuple[float, float]]:
-        """The front and rear feet, each from its own hip, in the body's frame."""
-        cos, sin = math.cos(math.radians(self.pitch)), math.sin(math.radians(self.pitch))
-        spots = []
-        for hip in (HIPS, 0):
-            x = FOOT_X + self.back + hip - hip * cos
-            z = -self.height - hip * sin
-            spots.append((x * cos + z * sin, z * cos - x * sin))
-        return tuple(spots)
+    def towards(self, other: "Body", fraction: float) -> "Body":
+        """Part of the way from here to there."""
+        def mix(name):
+            return getattr(self, name) + (getattr(other, name) - getattr(self, name)) * fraction
+
+        return Body(*(mix(name) for name in ("height", "pitch", "back", "side", "lift")),
+                    self.lifted or other.lifted)
+
+    def ground(self, leg: str) -> tuple[float, float]:
+        """Where this foot belongs on the floor: forwards from where the rear hips rest, and left."""
+        return (FOOT_X + (HIPS if leg.startswith("front") else 0), FOOT_OUT if leg.endswith("left") else -FOOT_OUT)
+
+    def foot(self, leg: str) -> tuple[float, float, float]:
+        """This foot from its own shoulder axis, in the body's frame: forwards, outwards and up."""
+        slope = math.radians(self.pitch)
+        cos, sin = math.cos(slope), math.sin(slope)
+        hip = HIPS if leg.startswith("front") else 0
+        x, y = self.ground(leg)
+        x += self.back - hip * cos
+        z = -self.height - hip * sin + (self.lift if leg == self.lifted else 0)
+        out = (y - self.side) * (1 if y > 0 else -1) - SHOULDERS / 2
+        return x * cos + z * sin, out, z * cos - x * sin - HIP_BELOW
 
     def positions(self, points: PointFile) -> dict[str, float]:
         """Where every servo should be, in us."""
-        angles = dict(zip(("front", "rear"), (leg_angles(*foot) for foot in self.feet())))
-        positions = {}
-        for letter, joint in JOINTS.items():
-            upper, knee = angles[joint.leg.split()[0]]
-            degrees = {"upper": upper, "knee": knee, "shoulder": 90}[joint.kind]
-            positions[letter] = to_us(letter, degrees, points)
-        return positions
+        angles = {leg: dict(zip(("shoulder", "upper", "knee"), joint_angles(*self.foot(leg)))) for leg in LEGS}
+        return {letter: to_us(letter, angles[joint.leg][joint.kind], points) for letter, joint in JOINTS.items()}
+
+    def middle(self) -> tuple[float, float]:
+        """The middle of the body on the floor, which is where the weight is taken to be."""
+        return math.cos(math.radians(self.pitch)) * HIPS / 2 - self.back, self.side
+
+    def balance(self) -> float:
+        """Millimetres from there to the edge of the area between the feet on the ground. Negative is outside."""
+        order = ("front left", "rear left", "rear right", "front right")  # anticlockwise, from above
+        feet = [self.ground(leg) for leg in order if not (self.lift and leg == self.lifted)]
+        x, y = self.middle()
+        return min(((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / math.dist((ax, ay), (bx, by))
+                   for (ax, ay), (bx, by) in zip(feet, feet[1:] + feet[:1]))
 
     def problems(self) -> list[str]:
         """Is a knee too near the floor, or the weight too near the edge of the feet?"""
         found = []
         slope = math.radians(self.pitch)
-        for name, foot in zip(("front", "rear"), self.feet()):
-            pivot = leg_points(*leg_angles(*foot))[2]
+        for leg in LEGS:
+            _, upper, knee = joint_angles(*self.foot(leg))
+            _, _, pivot, foot = leg_points(upper, knee)
             above = (pivot[0] - foot[0]) * math.sin(slope) + (pivot[1] - foot[1]) * math.cos(slope)
             if above + FOOT < KNEE_FLOOR:
-                found.append(f"the {name} knees are {above + FOOT:.0f} mm from the floor")
-        middle = math.cos(slope) * HIPS / 2 - self.back
-        if min(middle - FOOT_X, HIPS + FOOT_X - middle) < BALANCE:
+                found.append(f"the {leg} knee is {above + FOOT:.0f} mm from the floor")
+        if self.balance() < BALANCE:
             found.append("the body is out of balance")
         return found
 
@@ -73,6 +109,26 @@ BODIES = {"sit": Body(98, pitch=34, back=36), "stand": Body(190)}
 # rear legs. Then it heads for RISE, rear high and front low, but bends away to end up standing.
 LEAN = Body(111, pitch=-2, back=-25)
 RISE = Body(190, pitch=-30, back=-70)
+TOUR = "tour"  # every direction the body can move in while standing, feet planted
+LEAN_AWAY, LIFT = 40, 30  # mm: how far to lean away from a foot, each way, and how far to lift it
+
+
+def _lift_foot(leg: str) -> list[Body]:
+    """Lean until the other three feet carry the weight, then lift this one and put it back."""
+    stand = BODIES["stand"]
+    away_back = LEAN_AWAY if leg.startswith("front") else -LEAN_AWAY
+    away_side = -LEAN_AWAY if leg.endswith("left") else LEAN_AWAY
+    # the middle of the feet is FOOT_X ahead of the middle of the body
+    leaning = Body(stand.height, back=away_back - FOOT_X, side=away_side)
+    return [leaning, replace(leaning, lift=LIFT, lifted=leg), leaning]
+
+
+# Moves that start and end standing, and the places they go through
+STANDING = {
+    TOUR: [Body(190, back=-35), Body(190, back=30), Body(190), Body(190, side=35), Body(190, side=-35),
+           Body(190), Body(140), Body(205)],
+    **{f"lift {leg}": _lift_foot(leg) for leg in LEGS},
+}
 NEXT = {RESTING: "sit", "sit": "stand", "stand": RESTING}
 
 
@@ -83,12 +139,9 @@ class Glide:
         self.start, self.end, self.points, self.towards = start, end, points, towards
 
     def body(self, fraction: float) -> Body:
-        def between(a: Body, b: Body) -> Body:
-            return Body(*(x + (y - x) * fraction for x, y in zip(vars(a).values(), vars(b).values())))
-
         if self.towards is None:
-            return between(self.start, self.end)
-        return between(between(self.start, self.towards), between(self.towards, self.end))
+            return self.start.towards(self.end, fraction)
+        return self.start.towards(self.towards, fraction).towards(self.towards.towards(self.end, fraction), fraction)
 
     def at(self, fraction: float) -> dict[str, float]:
         return self.body(fraction).positions(self.points)
@@ -111,14 +164,20 @@ def ease(fraction: float) -> float:
 
 
 class Path:
-    def __init__(self, start: str, end: str, points: PointFile) -> None:
-        self.start, self.end, self.points = start, end, points
+    """One move from a pose to another, or one of the STANDING moves, which come back to where they began."""
+
+    def __init__(self, start: str, name: str, points: PointFile) -> None:
+        self.start, self.name, self.points = start, name, points
+        self.end = end = start if name in STANDING else name
         resting, crouch = targets(RESTING, points), CROUCH.positions(points)
         self.parts = []
         if start == RESTING:
             self.parts.append(Blend(resting, crouch))
         if (start, end) == ("sit", "stand"):
             self.parts += [Glide(BODIES["sit"], LEAN, points), Glide(LEAN, BODIES["stand"], points, RISE)]
+        elif name in STANDING:
+            stops = [BODIES[start], *STANDING[name], BODIES[start]]
+            self.parts += [Glide(a, b, points) for a, b in pairwise(stops)]
         else:
             self.parts.append(Glide(BODIES.get(start, CROUCH), BODIES.get(end, CROUCH), points))
         if end == RESTING:
@@ -150,7 +209,7 @@ class Path:
                 if isinstance(part, Glide):
                     problems += part.body(ease(i / SAMPLES)).problems()
                 found.update(dict.fromkeys(problems))
-        return [f"{self.start} to {self.end}: {problem}" for problem in found]
+        return [f"{self.start} to {self.name}: {problem}" for problem in found]
 
 
 def joint_problems(positions: dict[str, float], servos: dict, points: PointFile) -> list[str]:
@@ -176,7 +235,7 @@ def plan(servos: dict, points: PointFile) -> dict[tuple[str, str], Path]:
     if unready:
         raise NotNow(f"Calibrate these joints first: {', '.join(unready)}")
     try:
-        paths = {(a, b): Path(a, b, points) for a, b in (*NEXT.items(), ("sit", RESTING))}
+        paths = {(a, b): Path(a, b, points) for a, b in (*NEXT.items(), ("sit", RESTING), *(("stand", name) for name in STANDING))}
     except ValueError as error:
         raise NotNow(str(error)) from error
     problems = [problem for path in paths.values() for problem in path.problems(servos)]
@@ -206,11 +265,18 @@ class BodySession(CalibrationSession):
 
     @property
     def heading(self) -> str | None:
-        """Where it is going, if it's moving."""
-        return self._path.end if self._path else None
+        """What it is doing, if it's moving: a pose, or one of the STANDING moves."""
+        return self._path.name if self._path else None
 
     def next(self) -> None:
         """Start the next move. Raises NotNow if the last one hasn't finished."""
+        self._start(NEXT[self.place])
+
+    def perform(self, name: str) -> None:
+        """Start one of the STANDING moves."""
+        self._start(name)
+
+    def _start(self, name: str) -> None:
         with self._lock:
             self._must_hold()
             self._must_be_settled()
@@ -218,7 +284,9 @@ class BodySession(CalibrationSession):
                 raise NotNow("Lying down")
             if self.at_stop:
                 raise NotNow(f"Servo {', '.join(sorted(self.at_stop))} stopped short. Press q to lie down")
-            self._set_off(NEXT[self.place])
+            if (self.place, name) not in self.paths:
+                raise NotNow("It has to be standing for that")
+            self._set_off(name)
 
     def finish(self) -> None:
         """Lie down, after the current move if there is one, then cut the power."""

@@ -1,8 +1,9 @@
-"""Where the parts of a leg are, seen from the side.
+"""Where the parts of a leg are, from its joint angles, and back.
 
 Millimetres, from the leg's own hip, in the body's frame: x is forwards and z is up. Angles are the
 calibration's: upper leg 0 is level with the knee backwards and 90 straight down; knee 0 is folded and
-180 straight. Both are measured along the casing. Shoulders are taken to be vertical.
+180 straight. Both are measured along the casing. A shoulder is 90 with the leg vertical, and more with the
+leg outwards: that turns the whole leg, hip included, about an axis along the body.
 
 Dimensions are from the SpotMicroESP32 drawings.
 """
@@ -15,6 +16,8 @@ CASING, OFFSET = 107.0, 30.0  # hip to knee pivot, along the upper leg's casing 
 SHIN = 118.5  # knee pivot to the middle of the foot
 FOOT = 20.0  # radius of the foot
 HIPS = 207.5  # front hip to rear hip
+SHOULDERS = 78.0  # left shoulder axis to right shoulder axis
+HIP_OUT, HIP_BELOW = 60.5, 10.0  # from a shoulder's axis to the middle of its hip, leg vertical
 
 _UPPER = math.hypot(CASING, OFFSET)
 _LEAN = math.degrees(math.atan2(OFFSET, CASING))  # the pivot line, compared with the casing
@@ -45,6 +48,21 @@ def leg_angles(x: float, z: float) -> tuple[float, float]:
     shin = math.degrees(math.atan2(z - pivot[1], x - pivot[0]))
     upper = _wrap(line - 180 - _LEAN)
     return upper, _wrap(upper - shin)
+
+
+def foot_spot(shoulder: float, upper: float, knee: float) -> tuple[float, float, float]:
+    """The middle of the foot: forwards, outwards and up from the shoulder's axis."""
+    x, z = leg_points(upper, knee)[3]
+    turn, down = math.radians(shoulder - 90), HIP_BELOW - z
+    return (x, HIP_OUT * math.cos(turn) + down * math.sin(turn),
+            HIP_OUT * math.sin(turn) - down * math.cos(turn))
+
+
+def joint_angles(x: float, out: float, up: float) -> tuple[float, float, float]:
+    """Shoulder, upper leg and knee angles that put the foot here, from the shoulder's axis."""
+    down = math.sqrt(max(0.0, out**2 + up**2 - HIP_OUT**2))
+    turn = math.atan2(up, out) - math.atan2(-down, HIP_OUT)
+    return (90 + math.degrees(turn), *leg_angles(x, HIP_BELOW - down))
 
 
 def _wrap(degrees: float) -> float:

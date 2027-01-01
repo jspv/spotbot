@@ -11,6 +11,9 @@ From the top of the repo:
 Enter starts the next move: sit, stand, lie down, and round again. SPACE CUTS SERVO POWER AT ONCE, and
 the robot drops. q lies down first, then cuts the power. 1 to 5 set the speed of the next move, from slow
 to fast.
+
+While it's standing, b moves the body forward, back, left, right, down and up with the feet planted. f leans
+over and lifts one foot, a different one each time.
 """
 import argparse
 import contextlib
@@ -23,11 +26,12 @@ import time
 import tty
 
 from spotbot.calibration.session import NotNow
-from spotbot.motion import NEXT, SPEEDS, BodySession
+from spotbot.motion import LEGS, NEXT, SPEEDS, TOUR, BodySession
 from spotbot.spotbot import Spotbot
 
 TICK = 0.02  # seconds
-DOING = {"sit": "Sitting", "stand": "Standing up", "resting": "Lying down"}
+DOING = {"sit": "Sitting", "stand": "Standing up", "resting": "Lying down", TOUR: "Moving the body around",
+         **{f"lift {leg}": f"Lifting the {leg} foot" for leg in LEGS}}
 DONE = {"sit": "Sitting.", "stand": "Standing.", "resting": "Lying down."}
 VERB = {"sit": "sit", "stand": "stand up", "resting": "lie down"}
 
@@ -58,6 +62,10 @@ def read_keys(fd, timeout) -> bytes | None:
         return None
 
 
+def next_foot(session) -> str:
+    return LEGS[session.feet_lifted % len(LEGS)]
+
+
 def status(session) -> str:
     if session.phase == "starting":
         return "Starting the servos, one at a time"
@@ -66,7 +74,8 @@ def status(session) -> str:
     if session.at_stop:
         return f"Servo {', '.join(sorted(session.at_stop))} stopped short. Press q to lie down."
     if session.ready:
-        return f"{DONE[session.place]} Enter: {VERB[NEXT[session.place]]}   1-5: speed (now {session.speed})   q: lie down and finish   SPACE: CUT POWER"
+        extra = f"b: body moves   f: lift {next_foot(session)} foot   " if session.place == "stand" else ""
+        return f"{DONE[session.place]} Enter: {VERB[NEXT[session.place]]}   {extra}1-5: speed (now {session.speed})   q: lie down and finish   SPACE: CUT POWER"
     return ""
 
 
@@ -80,9 +89,15 @@ def press(session, keys: bytes) -> str | None:
             session.finish()
         elif keys.isdigit() and int(keys) in SPEEDS:
             session.speed = int(keys)
-        elif keys in (b"\n", b"\r"):
+        elif keys in (b"\n", b"\r", b"b", b"B", b"f", b"F"):
             try:
-                session.next()
+                if keys in b"bB":
+                    session.perform(TOUR)
+                elif keys in b"fF":
+                    session.perform(f"lift {next_foot(session)}")
+                    session.feet_lifted += 1
+                else:
+                    session.next()
             except NotNow as error:
                 return str(error)
     return None
@@ -91,6 +106,7 @@ def press(session, keys: bytes) -> str | None:
 def run(session, fd) -> None:
     """Move until power is cut, for whatever reason."""
     shown = took = None
+    session.feet_lifted = 0
     session.power_on(time.monotonic())
     due = time.monotonic()
     while True:

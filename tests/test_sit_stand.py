@@ -89,3 +89,15 @@ def test_needs_a_terminal():
     done = subprocess.run([sys.executable, "tools/sit_stand.py", "-t"], cwd=ROOT, stdin=subprocess.DEVNULL,
                           capture_output=True, text=True, check=False)
     assert "needs a terminal" in done.stderr
+
+
+def test_standing_keys(terminal):
+    terminal.power_on()
+    terminal.wait_for("Enter: sit")
+    for keys, answer in ((b"5", "now 5"), (b"b", "has to be standing"), (b"\n", "Enter: stand up"),
+                         (b"\n", "f: lift front left foot"), (b"b", "Moving the body around"),
+                         (b"f", "Still moving"), (b"", "f: lift front left foot"), (b"f", "Lifting the front left"),
+                         (b"", "f: lift front right foot"), (b"q", "Finished. Servo power is off.")):
+        if keys:
+            terminal.type(keys)
+        terminal.wait_for(answer)

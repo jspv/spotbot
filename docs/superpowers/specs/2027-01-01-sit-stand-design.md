@@ -39,3 +39,10 @@ It worked propped up and on the floor. The owner asked for:
 - **Standing up by shifting the weight first:** the front drops and the body slides forward, then the rear
   legs lift, then the front.
 - **A slightly higher stand:** 190 mm from foot axis to hip, up from 170 mm.
+
+## Standing moves
+The step before walking, asked for by the owner once sitting and standing worked. While standing:
+- `b` moves the body forward, back, left, right, down and up, with all feet planted.
+- `f` leans 40 mm away from one foot each way, lifts it 30 mm and puts it back. That leaves about 57 mm of
+  balance margin on the other three. It assumes the weight is in the middle of the body.
+- The collision check still looks from the side only, so it doesn't allow for legs at different sideways angles.

@@ -11,12 +11,16 @@ from spotbot.calibration.joints import JOINTS
 from spotbot.calibration.poses import targets
 from spotbot.calibration.session import IDLE_LIMIT, NotNow
 from spotbot.file_utils import ServoConfiFile
-from spotbot.geometry import HIPS, leg_points, to_degrees
+from spotbot.geometry import HIPS, SHOULDERS, foot_spot, to_degrees
 from spotbot.motion import (
     BODIES,
+    FOOT_OUT,
     FOOT_X,
+    LEGS,
     NEXT,
     SPEEDS,
+    STANDING,
+    TOUR,
     US_PER_SECOND,
     Body,
     BodySession,
@@ -28,7 +32,7 @@ from spotbot.points import PointFile
 from spotbot.simulation import SimulatedRelay, SimulatedServoController
 
 ROOT = File(__file__).parent.parent
-MOVES = [*NEXT.items(), ("sit", "resting")]
+MOVES = [*NEXT.items(), ("sit", "resting"), *(("stand", name) for name in STANDING)]
 
 
 @pytest.fixture
@@ -86,12 +90,14 @@ def world_feet(body, positions, points):
     """Where each foot is on the floor, from the servo positions alone."""
     slope, feet = math.radians(body.pitch), {}
     letters = {(j.leg, j.kind): k for k, j in JOINTS.items()}
-    for leg in {j.leg for j in JOINTS.values()}:
-        upper, knee = (to_degrees(letters[leg, kind], positions[letters[leg, kind]], points) for kind in ("upper", "knee"))
-        x, z = leg_points(upper, knee)[3]
+    for leg in LEGS:
+        x, out, up = foot_spot(*(to_degrees(letters[leg, kind], positions[letters[leg, kind]], points)
+                                 for kind in ("shoulder", "upper", "knee")))
         x += HIPS if leg.startswith("front") else 0
+        y = (out + SHOULDERS / 2) * (1 if leg.endswith("left") else -1) + body.side
+        z = up + 10
         feet[leg] = (x * math.cos(slope) - z * math.sin(slope) - body.back,
-                     x * math.sin(slope) + z * math.cos(slope) + body.height)
+                     y, x * math.sin(slope) + z * math.cos(slope) + body.height)
     return feet
 
 
@@ -102,7 +108,9 @@ def test_feet_stay_planted(points, start, end):
     for glide in glides:
         for i in range(21):
             for leg, foot in world_feet(glide.body(i / 20), glide.at(i / 20), points).items():
-                assert foot == pytest.approx((FOOT_X + (HIPS if leg.startswith("front") else 0), 0), abs=0.01)
+                x, y = FOOT_X + (HIPS if leg.startswith("front") else 0), FOOT_OUT * (1 if leg.endswith("left") else -1)
+                up = glide.body(i / 20).lift if leg == glide.body(i / 20).lifted else 0
+                assert foot == pytest.approx((x, y, up), abs=0.01)
 
 
 def test_sit_has_straight_front_legs_and_folded_rear_ones(points):
@@ -136,6 +144,7 @@ def test_gets_up_from_a_sit_by_leaning_forward_then_raising_the_rear_first(point
 @pytest.mark.parametrize("start, end", MOVES)
 def test_path_ends_and_speed(points, start, end):
     path = Path(start, end, points)
+    end = path.end
     for place, positions in ((start, path.at(0)), (end, path.at(path.seconds))):
         wanted = targets("resting", points) if place == "resting" else BODIES[place].positions(points)
         assert positions == pytest.approx(wanted)
@@ -156,7 +165,7 @@ def test_refuses_a_path_past_a_limit(bank):
 
 
 @pytest.mark.parametrize("body, problem", [
-    (Body(50, pitch=25, back=25), "rear knees"), (Body(170, back=80), "balance")])
+    (Body(50, pitch=25, back=25), "rear left knee"), (Body(170, back=80), "balance")])
 def test_notices_a_bad_body_position(body, problem):
     assert any(problem in found for found in body.problems())
 
@@ -302,3 +311,43 @@ def test_faults_cut_power(rig, fault, moving):
             memory[:] = [0] * 24
     rig.run(1.5)
     assert rig.session.phase == "cut" and not rig.bank.relay.active
+
+
+@pytest.mark.parametrize("leg", LEGS)
+def test_lifts_only_one_foot_and_leans_away_from_it_first(leg):
+    leaning, lifted, lowered = STANDING[f"lift {leg}"]
+    assert leaning == lowered and leaning.lift == 0
+    assert (lifted.lift, lifted.lifted) == (30, leg)
+    assert lifted.balance() > 50
+    assert Body(190, lift=30, lifted=leg).balance() < 25  # it would be close to tipping without leaning
+
+
+def test_body_to_the_left_leans_every_leg_to_the_left(points):
+    straight, left = Body(190).positions(points), Body(190, side=35).positions(points)
+    change = {k: to_degrees(k, left[k], points) - to_degrees(k, straight[k], points) for k in "CFIL"}
+    assert change["C"] < -5 and change["F"] < -5  # the left legs end up more under the body
+    assert change["I"] > 5 and change["L"] > 5
+
+
+def test_standing_moves_come_back_to_standing(rig):
+    rig.session.speed = 5
+    rig.start()
+    with pytest.raises(NotNow, match="standing"):
+        rig.session.perform(TOUR)
+    rig.go("stand")
+    standing = rig.positions()
+    for name in STANDING:
+        rig.session.perform(name)
+        assert rig.session.heading == name
+        rig.ready()
+        assert rig.session.place == "stand" and rig.positions() == standing
+
+
+def test_finish_with_a_foot_up_puts_it_down_before_lying_down(rig):
+    rig.start().go("stand")
+    rig.session.perform("lift front left")
+    rig.run(1)
+    rig.session.finish()
+    assert rig.session.heading == "lift front left"
+    rig.run(30)
+    assert rig.session.cut_reason == "Finished"

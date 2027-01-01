@@ -75,8 +75,9 @@ Since then, the robot has carried its own weight: see below.
 
 ## Next steps
 
-1. Use the leg-collision check in the app.
-2. Then walking.
+1. Try the standing moves in `tools/sit_stand.py` on the robot: moving the body, and lifting one foot.
+2. Use the leg-collision check in the app.
+3. Then walking.
 
 ## To do: reprogram the Maestro
 

@@ -116,6 +116,8 @@ uv run python tools/sit_stand.py        # the real robot
 ```
 
 Fold the legs into Resting first. `Enter` starts the next move: sit, stand, lie down, and round again.
+While it's standing, `b` moves the body in every direction with the feet planted, and `f` leans over and lifts
+one foot, a different one each time.
 `1` to `5` set the speed of the next move, from slow to fast; it starts at 2.
 **Space cuts servo power at once, and the robot drops.** `q` lies down first, then cuts the power. So does
 leaving it for 10 minutes.
