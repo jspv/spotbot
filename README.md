@@ -2,7 +2,7 @@
 
 A terminal app for controlling "patch", a four-legged robot with 12 servos.
 It moves individual servos, and calibrates all of them together in four key poses.
-Standing and walking are not written yet.
+A separate script sits, stands and lies down. Walking is not written yet.
 
 See [docs/STATUS.md](docs/STATUS.md) for what works, what doesn't and what's next.
 
@@ -108,6 +108,22 @@ git diff                  # do the changes look right?
 uv run pytest && git commit -am "Calibrate the robot"
 ```
 
+## Sitting and standing
+
+```sh
+uv run python tools/sit_stand.py -t     # simulator
+uv run python tools/sit_stand.py        # the real robot
+```
+
+Fold the legs into Resting first. `Enter` starts the next move: sit, stand, lie down, and round again.
+**Space cuts servo power at once, and the robot drops.** `q` lies down first, then cuts the power. So does
+leaving it for 10 minutes.
+
+Before power comes on, the script checks every move against the travel limits, the foot-to-shoulder limit, the
+gap between front and rear legs, the floor and the robot's balance. It assumes the weight is midway between
+the hips. **The first time, prop the body up so the legs hang free.** Then try it on the floor, ready to
+catch it.
+
 ## Configuration
 
 - `config.yml`: controller type, serial port, relay pin and the names of the other config files.
@@ -127,6 +143,9 @@ The driver keeps every position within `min_us` and `max_us`. A position of 0 me
 | `spotbot/bank.py` | The rules for powering, starting and moving servos |
 | `spotbot/screens/calibrate.py` | The calibration screen |
 | `spotbot/calibration/` | Calibration without the screen: joints, poses, results, and the session with its safety rules |
+| `spotbot/geometry.py` | Where the parts of a leg are, from its joint angles, and back |
+| `spotbot/collision.py` | How close the front and rear legs on one side are |
+| `spotbot/motion.py` | Sitting, standing and lying down with the feet planted |
 | `spotbot/watchdog.py` | Turns servo power off if the app dies |
 | `spotbot/points.py` | Joint positions measured on the robot |
 | `spotbot/Servos.py` | One servo, its settings and its angles |
@@ -135,4 +154,5 @@ The driver keeps every position within `min_us` and `max_us`. A position of 0 me
 | `spotbot/GPIO.py` | The real relay |
 | `spotbot/file_utils.py`, `spotbot/files.py` | Load, check and safely save the config files |
 | `tools/joint_test.py` | Moves one joint, or all four knees, upper legs or shoulders, **of the real robot**, with safety checks |
+| `tools/sit_stand.py` | Sits, stands and lies down, **on the real robot** unless `-t` is given |
 | `tests/` | Automated tests |

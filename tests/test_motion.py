@@ -1,0 +1,251 @@
+"""Sitting and standing, run against the simulated Maestro with a pretend clock."""
+import math
+import shutil
+from pathlib import Path as File
+
+import pytest
+
+from spotbot.bank import ServoBank
+from spotbot.calibration.joints import JOINTS
+from spotbot.calibration.poses import targets
+from spotbot.calibration.session import IDLE_LIMIT, NotNow
+from spotbot.file_utils import ServoConfiFile
+from spotbot.geometry import HIPS, leg_points, to_degrees
+from spotbot.motion import BODIES, CROUCH, FOOT_X, NEXT, US_PER_SECOND, Body, BodySession, Glide, Path, plan
+from spotbot.points import PointFile
+from spotbot.simulation import SimulatedRelay, SimulatedServoController
+
+ROOT = File(__file__).parent.parent
+MOVES = [*NEXT.items(), ("sit", "resting")]
+
+
+@pytest.fixture
+def points(tmp_path):
+    return PointFile(shutil.copy(ROOT / "tests/data/pose_config_2027-01-01.yml", tmp_path / "pose.yml"))
+
+
+@pytest.fixture
+def bank(tmp_path, points):
+    path = shutil.copy(ROOT / "tests/data/servo_config_2027-01-01.yml", tmp_path / "servo.yml")
+    ctl = SimulatedServoController()
+    return ServoBank(ServoConfiFile(str(path), ctl).servos, ctl, SimulatedRelay(), points)
+
+
+class Rig:
+    def __init__(self, bank):
+        self.now, self.bank = 1000.0, bank
+        self.port = bank.ctl._port
+        self.port.clock = lambda: self.now
+        self.session = BodySession(bank)
+
+    def run(self, seconds, each=lambda: None):
+        for _ in range(round(seconds / 0.05)):
+            self.now += 0.05
+            self.session.tick(self.now)
+            each()
+
+    def ready(self):
+        for _ in range(1000):
+            self.run(0.05)
+            if self.session.ready:
+                return self
+        raise AssertionError(f"{self.session.phase}: {self.session.cut_reason}")
+
+    def start(self):
+        self.session.power_on(self.now)
+        return self.ready()
+
+    def go(self, place):
+        while self.session.place != place:
+            self.session.next()
+            self.ready()
+        return self
+
+    def positions(self):
+        return {k: self.port.positions[s.channel] / 4 for k, s in self.bank.servos.items()}
+
+
+@pytest.fixture
+def rig(bank):
+    return Rig(bank)
+
+
+def world_feet(body, positions, points):
+    """Where each foot is on the floor, from the servo positions alone."""
+    slope, feet = math.radians(body.pitch), {}
+    letters = {(j.leg, j.kind): k for k, j in JOINTS.items()}
+    for leg in {j.leg for j in JOINTS.values()}:
+        upper, knee = (to_degrees(letters[leg, kind], positions[letters[leg, kind]], points) for kind in ("upper", "knee"))
+        x, z = leg_points(upper, knee)[3]
+        x += HIPS if leg.startswith("front") else 0
+        feet[leg] = (x * math.cos(slope) - z * math.sin(slope) - body.back,
+                     x * math.sin(slope) + z * math.cos(slope) + body.height)
+    return feet
+
+
+@pytest.mark.parametrize("start, end", [(CROUCH, BODIES["sit"]), (BODIES["sit"], BODIES["stand"]), (BODIES["stand"], CROUCH)])
+def test_feet_stay_planted(points, start, end):
+    glide = Glide(start, end, points)
+    for i in range(21):
+        for leg, foot in world_feet(glide.body(i / 20), glide.at(i / 20), points).items():
+            assert foot == pytest.approx((FOOT_X + (HIPS if leg.startswith("front") else 0), 0), abs=0.01)
+
+
+def test_sit_is_front_up_with_rear_legs_folded(points):
+    sit = BODIES["sit"].positions(points)
+    assert BODIES["sit"].pitch == 25
+    assert to_degrees("D", sit["D"], points) < 35
+    assert to_degrees("A", sit["A"], points) > 75
+
+
+@pytest.mark.parametrize("start, end", MOVES)
+def test_path_ends_and_speed(points, start, end):
+    path = Path(start, end, points)
+    for place, positions in ((start, path.at(0)), (end, path.at(path.seconds))):
+        wanted = targets("resting", points) if place == "resting" else BODIES[place].positions(points)
+        assert positions == pytest.approx(wanted)
+    steps = [path.at(i * 0.05) for i in range(int(path.seconds / 0.05) + 2)]
+    fastest = max(abs(b[k] - a[k]) / 0.05 for a, b in zip(steps, steps[1:]) for k in a)
+    assert fastest <= US_PER_SECOND * 1.01
+
+
+def test_live_files_allow_every_move():
+    servos = ServoConfiFile(str(ROOT / "servo_config.yml"), SimulatedServoController()).servos
+    assert len(plan(servos, PointFile(ROOT / "pose_config.yml"))) == len(MOVES)
+
+
+def test_refuses_a_path_past_a_limit(bank):
+    bank.servos["A"].max_us = 1000
+    with pytest.raises(NotNow, match="servo A would pass its limit"):
+        BodySession(bank)
+
+
+@pytest.mark.parametrize("body, problem", [
+    (Body(50, pitch=25, back=25), "rear knees"), (Body(170, back=80), "balance")])
+def test_notices_a_bad_body_position(body, problem):
+    assert any(problem in found for found in body.problems())
+
+
+def test_notices_a_foot_about_to_hit_the_shoulder(bank, points):
+    from spotbot.motion import joint_problems
+    positions = targets("resting", points)
+    positions["B"] = points.get("B", "forward_folded").us - 20
+    assert any("servo B" in p and "shoulder" in p for p in joint_problems(positions, bank.servos, points))
+
+
+def test_refuses_unmeasured_and_repaired_joints(bank, points):
+    points.set("A", "square", None, None)
+    points.set_repaired("K", True)
+    with pytest.raises(NotNow, match="A, K"):
+        BodySession(bank)
+
+
+def test_goes_all_the_way_round_and_finishes(rig):
+    rig.start()
+    for place in ("sit", "stand", "resting"):
+        rig.go(place)
+        wanted = targets("resting", rig.bank.points) if place == "resting" else BODIES[place].positions(rig.bank.points)
+        assert rig.positions() == pytest.approx(wanted, abs=0.3)
+        assert rig.bank.relay.active
+    rig.session.finish()
+    rig.run(0.2)
+    assert rig.session.cut_reason == "Finished"
+    assert not rig.bank.relay.active and not any(rig.positions().values())
+
+
+def test_servos_keep_up_with_the_path(rig):
+    rig.start()
+    rig.session.next()
+    behind = []
+    rig.run(9, lambda: behind.append(max(abs(rig.positions()[k] - us) for k, us in rig.session._commanded.items())))
+    assert max(behind) < 15
+
+
+def test_enter_during_a_move_is_refused_and_not_remembered(rig):
+    rig.start()
+    rig.session.next()
+    rig.run(1)
+    with pytest.raises(NotNow):
+        rig.session.next()
+    rig.ready()
+    rig.run(5)
+    assert rig.session.place == "sit"
+
+
+@pytest.mark.parametrize("when", ["moving", "sit", "stand"])
+def test_cut_is_immediate(rig, when):
+    rig.start()
+    if when == "moving":
+        rig.session.next()
+        rig.run(3)
+    else:
+        rig.go(when)
+    rig.session.cut("Space was pressed")
+    assert not rig.bank.relay.active
+    rig.run(0.05)
+    assert not any(rig.positions().values())
+
+
+@pytest.mark.parametrize("moving", [False, True])
+@pytest.mark.parametrize("place", ["sit", "stand"])
+def test_finish_lies_down_before_cutting(rig, place, moving):
+    rig.start()
+    if moving:
+        if place == "stand":
+            rig.go("sit")
+        rig.session.next()
+        rig.run(1)
+    else:
+        rig.go(place)
+    rig.session.finish()
+    last = {}
+    rig.run(25, lambda: rig.bank.relay.active and last.update(rig.positions()))
+    assert rig.session.cut_reason == "Finished"
+    assert last == pytest.approx(targets("resting", rig.bank.points), abs=3)
+
+
+def test_finish_while_starting_stays_down(rig):
+    rig.session.power_on(rig.now)
+    rig.run(2)
+    rig.session.finish()
+    rig.run(10)
+    assert rig.session.cut_reason == "Finished" and rig.session.place == "resting"
+
+
+def test_lies_down_when_left_alone(rig):
+    rig.start().go("stand")
+    rig.session.key_pressed(rig.now)
+    rig.run(IDLE_LIMIT - 1)
+    assert rig.session.heading is None and rig.bank.relay.active
+    rig.run(3)
+    assert rig.session.heading == "resting" and rig.bank.relay.active
+    rig.run(10)
+    assert rig.session.cut_reason == "Finished"
+
+
+def test_a_stall_does_not_make_the_joints_jump(rig):
+    rig.start()
+    rig.session.next()
+    rig.run(4)
+    before = dict(rig.session._commanded)
+    rig.now += 5
+    rig.session.tick(rig.now)
+    assert max(abs(us - before[k]) for k, us in rig.session._commanded.items()) <= US_PER_SECOND * 0.1 + 0.5
+
+
+@pytest.mark.parametrize("fault", ["silent", "reset", "stranger"])
+@pytest.mark.parametrize("moving", [False, True])
+def test_faults_cut_power(rig, fault, moving):
+    rig.start().go("sit")
+    if moving:
+        rig.session.next()
+        rig.run(1)
+    if fault == "silent":
+        rig.port.silent = True
+    elif fault == "stranger":
+        rig.port.positions[17] = 6000
+    else:  # a dip in the supply: the Maestro forgets everything, but still answers
+        for memory in (rig.port.positions, rig.port._targets, rig.port._speeds):
+            memory[:] = [0] * 24
+    rig.run(1.5)
+    assert rig.session.phase == "cut" and not rig.bank.relay.active

@@ -14,6 +14,7 @@ a rebuilt interface. **It is installed on the Pi, but hasn't moved the robot yet
 | `feature/sim-and-servo-limits` | Builds on the snapshot: travel limits, simulator, tests and these docs |
 | `feature/app-update` | Builds on that: uv, current packages and the rebuilt interface |
 | `feature/calibration-screen` | Builds on that: the calibration screen. **The Pi runs this.** |
+| `feature/sit-stand` | Builds on that: leg geometry, leg-collision check, and the sit and stand script. **Simulator only so far.** |
 
 ## Working in the simulator
 
@@ -59,7 +60,8 @@ Not tried yet: any weight on the legs, which will draw much more current.
 
 ## Known problems
 
-1. **Nothing stops two legs hitting each other.** Each joint has its own limits, and each upper leg is linked
+1. **In the app, nothing stops two legs hitting each other.** `spotbot/collision.py` can tell, but only
+   `tools/sit_stand.py` uses it. Each joint has its own limits, and each upper leg is linked
    to its knee, but a rear foot can still reach a front leg.
 2. **Degree mode hasn't been tried on the robot.** Every joint now has the two angles it needs.
 3. **Home angles in the servo config are wrong,** and nothing uses them. Left and right joints turn in
@@ -69,8 +71,9 @@ Not tried yet: any weight on the legs, which will draw much more current.
 
 ## Next steps
 
-1. A check, worked out from the leg dimensions and measured angles, that stops the legs hitting each other.
-2. Then standing up, poses and walking.
+1. Try `tools/sit_stand.py` on the robot: propped up first, then on the floor.
+2. Use the leg-collision check in the app.
+3. Then walking.
 
 ## To do: reprogram the Maestro
 
