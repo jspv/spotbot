@@ -86,7 +86,10 @@ Since then, the robot has carried its own weight: see below.
    The owner also thinks it leans more than it needs to.
    - Measure it: kitchen scales under the front and rear feet while standing.
    - Idea from the owner: a motion sensor, to find the balance point and level the body automatically.
-     The Pi has I2C on, and BNO055 sample code in `~/src/gyro` from 2022.
+     The board is a GY-9250 type (MPU-92/65), not fitted yet. Its chip may really be an MPU-6500, which has no
+     compass; balance doesn't need one. Plan: the Pi's normal I2C (GPIO 2 and 3), 3.3 V, address 0x68.
+     Register 0x75 says which chip it is: 0x71 is a 9250, 0x73 a 9255, 0x70 a 6500, 0x7C a 6555.
+     The BNO055 samples in `~/src/gyro` are for a different sensor.
 2. Use the leg-collision check in the app.
 3. Then walking.
 
