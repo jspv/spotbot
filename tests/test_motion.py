@@ -16,6 +16,7 @@ from spotbot.motion import (
     BODIES,
     FOOT_X,
     NEXT,
+    SPEEDS,
     US_PER_SECOND,
     Body,
     BodySession,
@@ -187,12 +188,28 @@ def test_goes_all_the_way_round_and_finishes(rig):
     assert not rig.bank.relay.active and not any(rig.positions().values())
 
 
-def test_servos_keep_up_with_the_path(rig):
+@pytest.mark.parametrize("speed", SPEEDS)
+def test_servos_keep_up_with_the_path(rig, speed):
+    rig.session.speed = speed
     rig.start()
     rig.session.next()
     behind = []
-    rig.run(9, lambda: behind.append(max(abs(rig.positions()[k] - us) for k, us in rig.session._commanded.items())))
-    assert max(behind) < 15
+    rig.run(18 / SPEEDS[speed], lambda: behind.append(max(abs(rig.positions()[k] - us) for k, us in rig.session._commanded.items())))
+    assert max(behind) < 15 * SPEEDS[speed]
+    real, planned = rig.session.took
+    assert real == pytest.approx(planned, abs=0.11)
+
+
+def test_speed_changes_wait_for_the_next_move(rig):
+    rig.start()
+    rig.session.speed = 1
+    rig.session.next()
+    rig.run(1)
+    rig.session.speed = 5
+    rig.ready()
+    slow = rig.session.took[1]
+    rig.go("stand").go("resting").go("sit")
+    assert rig.session.took[1] == pytest.approx(slow / 8)
 
 
 def test_enter_during_a_move_is_refused_and_not_remembered(rig):
@@ -223,6 +240,7 @@ def test_cut_is_immediate(rig, when):
 @pytest.mark.parametrize("moving", [False, True])
 @pytest.mark.parametrize("place", ["sit", "stand"])
 def test_finish_lies_down_before_cutting(rig, place, moving):
+    rig.session.speed = 1
     rig.start()
     if moving:
         if place == "stand":
@@ -260,16 +278,17 @@ def test_lies_down_when_left_alone(rig):
 def test_a_stall_does_not_make_the_joints_jump(rig):
     rig.start()
     rig.session.next()
-    rig.run(4)
+    rig.run(2)
     before = dict(rig.session._commanded)
     rig.now += 5
     rig.session.tick(rig.now)
-    assert max(abs(us - before[k]) for k, us in rig.session._commanded.items()) <= US_PER_SECOND * 0.1 + 0.5
+    assert max(abs(us - before[k]) for k, us in rig.session._commanded.items()) <= US_PER_SECOND * 2 * 0.06 + 0.5
 
 
 @pytest.mark.parametrize("fault", ["silent", "reset", "stranger"])
 @pytest.mark.parametrize("moving", [False, True])
 def test_faults_cut_power(rig, fault, moving):
+    rig.session.speed = 1
     rig.start().go("sit")
     if moving:
         rig.session.next()

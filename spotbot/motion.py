@@ -12,8 +12,10 @@ from .geometry import FOOT, HIPS, leg_angles, leg_points, to_us
 from .points import PointFile
 
 FOOT_X = 11.5  # mm ahead of its hip, where a foot is when the robot lies down
-US_PER_SECOND = 110  # fastest any joint moves, about 15 degrees per second. The servos are set to 150.
-LONGEST_STEP = 0.1  # seconds of movement in one go, however late we are
+US_PER_SECOND = 110  # fastest any joint moves at speed 1, about 15 degrees per second
+SPEEDS = {1: 1, 2: 2, 3: 4, 4: 6, 5: 8}  # times as fast. 5 is about 120 degrees per second.
+SPARE = 1.25  # how much faster than that the servos may go, so they keep up
+LONGEST_STEP = 0.06  # seconds of movement in one go, however late we are
 SAMPLES = 200  # places checked along each part of a path
 ROUNDING = 1  # us; limits are rounded to whole numbers
 KNEE_FLOOR = 15  # mm from the knee pivot down to the floor, at least
@@ -188,6 +190,7 @@ class BodySession(CalibrationSession):
 
     def __init__(self, bank) -> None:
         self.paths = plan(bank.servos, bank.points)
+        self.speed = 2
         super().__init__(bank, servo_file=None, today=None)
 
     def _reset(self) -> None:
@@ -197,6 +200,9 @@ class BodySession(CalibrationSession):
         self._travelled = 0.0
         self._last_step: float | None = None
         self._lie_down = False
+        self._factor = 1  # of the current move
+        self._caps: dict[str, int] = {}  # the speed each servo has been set to, in Maestro units
+        self.took: tuple[float, float] | None = None  # the last move: real seconds, planned seconds
 
     @property
     def heading(self) -> str | None:
@@ -225,6 +231,7 @@ class BodySession(CalibrationSession):
 
     def _set_off(self, place: str) -> None:
         self._path, self._travelled, self._last_step = self.paths[self.place, place], 0.0, None
+        self._factor, self._elapsed = SPEEDS[self.speed], 0.0
         self._phase = "moving"
 
     def _arrived(self) -> None:
@@ -244,7 +251,8 @@ class BodySession(CalibrationSession):
         if self._path is None:
             return super()._advance(now)
         if self._last_step is not None:
-            self._travelled += min(now - self._last_step, LONGEST_STEP)
+            self._travelled += min(now - self._last_step, LONGEST_STEP) * self._factor
+            self._elapsed += now - self._last_step
         self._last_step = now
         sends = []
         for letter, us in self._path.at(self._travelled).items():
@@ -253,9 +261,17 @@ class BodySession(CalibrationSession):
                 self._set(letter, us)
                 sends.append((letter, us))
         if self._travelled >= self._path.seconds:
+            self.took = self._elapsed, self._path.seconds / self._factor
             self.place, self._path = self._path.end, None
             self._arrived()
         return sends
+
+    def _send(self, letter: str, us: float, now: float) -> None:
+        cap = math.ceil(US_PER_SECOND * self._factor * SPARE / 25)  # one unit is 25 us per second
+        if letter in self.reported and self._caps.get(letter) != cap:
+            self.bank.ctl.set_speed(self.bank.servos[letter].channel, cap)
+            self._caps[letter] = cap
+        super()._send(letter, us, now)
 
     def _watch_idle(self, now: float) -> None:
         """Lie down after a while, rather than dropping."""

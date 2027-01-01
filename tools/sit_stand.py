@@ -9,7 +9,8 @@ From the top of the repo:
     uv run python tools/sit_stand.py        # the real robot
 
 Enter starts the next move: sit, stand, lie down, and round again. SPACE CUTS SERVO POWER AT ONCE, and
-the robot drops. q lies down first, then cuts the power.
+the robot drops. q lies down first, then cuts the power. 1 to 5 set the speed of the next move, from slow
+to fast.
 """
 import argparse
 import contextlib
@@ -22,10 +23,10 @@ import time
 import tty
 
 from spotbot.calibration.session import NotNow
-from spotbot.motion import NEXT, BodySession
+from spotbot.motion import NEXT, SPEEDS, BodySession
 from spotbot.spotbot import Spotbot
 
-TICK = 0.05  # seconds
+TICK = 0.02  # seconds
 DOING = {"sit": "Sitting", "stand": "Standing up", "resting": "Lying down"}
 DONE = {"sit": "Sitting.", "stand": "Standing.", "resting": "Lying down."}
 VERB = {"sit": "sit", "stand": "stand up", "resting": "lie down"}
@@ -65,7 +66,7 @@ def status(session) -> str:
     if session.at_stop:
         return f"Servo {', '.join(sorted(session.at_stop))} stopped short. Press q to lie down."
     if session.ready:
-        return f"{DONE[session.place]} Enter: {VERB[NEXT[session.place]]}   q: lie down and finish   SPACE: CUT POWER"
+        return f"{DONE[session.place]} Enter: {VERB[NEXT[session.place]]}   1-5: speed (now {session.speed})   q: lie down and finish   SPACE: CUT POWER"
     return ""
 
 
@@ -77,6 +78,8 @@ def press(session, keys: bytes) -> str | None:
         session.key_pressed(time.monotonic())
         if keys in (b"q", b"Q"):
             session.finish()
+        elif keys.isdigit() and int(keys) in SPEEDS:
+            session.speed = int(keys)
         elif keys in (b"\n", b"\r"):
             try:
                 session.next()
@@ -87,7 +90,7 @@ def press(session, keys: bytes) -> str | None:
 
 def run(session, fd) -> None:
     """Move until power is cut, for whatever reason."""
-    shown = None
+    shown = took = None
     session.power_on(time.monotonic())
     due = time.monotonic()
     while True:
@@ -95,6 +98,9 @@ def run(session, fd) -> None:
         if session.phase == "cut":
             session.tick(time.monotonic())  # tells every servo to stop
             return
+        if session.took != took:
+            took = session.took
+            print("That took {:.1f} s, planned {:.1f} s".format(*took), flush=True)
         text = status(session)
         if text and text != shown:
             print(text, flush=True)

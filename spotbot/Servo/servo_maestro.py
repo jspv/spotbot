@@ -228,9 +228,12 @@ class ServoController:
         return self._read(1)[0] == 0
 
     def send_cmd(self, cmd: Union[bytes, bytearray]):
-        """Send a Pololu command out the serial port."""
+        """Send a Pololu command out the serial port.
+
+        It doesn't wait for the bytes to leave: on the Pi that takes far longer than sending them,
+        and moving all 12 servos takes 12 commands.
+        """
         self._port.write(self._pololu_cmd + cmd)
-        self._port.flush()
 
     @_micro_maestro_not_supported
     def set_pwm(self, on_time_us: Union[int, float], period_us: Union[int, float]):
